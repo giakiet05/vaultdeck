@@ -27,14 +27,21 @@ func TestLoad_Defaults(t *testing.T) {
 
 func TestLoad_Overrides(t *testing.T) {
 	cfg, err := Load(envFrom(map[string]string{
-		"DATABASE_URL":     "postgres://x",
-		"PORT":             "9000",
-		"LOG_LEVEL":        "debug",
-		"LOG_FORMAT":       "TEXT",
-		"SHUTDOWN_TIMEOUT": "3s",
+		"DATABASE_URL":       "postgres://x",
+		"PORT":               "9000",
+		"LOG_LEVEL":          "debug",
+		"LOG_FORMAT":         "TEXT",
+		"SHUTDOWN_TIMEOUT":   "3s",
+		"LLM_PROVIDER":       "Fake",
+		"OPENAI_BASE_URL":    "http://ollama:11434/v1/",
+		"OPENAI_MODEL":       "llama3",
+		"GENERATION_WORKERS": "4",
 	}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.LLMProvider != "fake" || cfg.OpenAIBaseURL != "http://ollama:11434/v1" || cfg.OpenAIModel != "llama3" || cfg.GenerationWorkers != 4 {
+		t.Fatalf("llm overrides not applied: %+v", cfg)
 	}
 	if cfg.Port != 9000 || cfg.LogLevel != slog.LevelDebug || cfg.LogFormat != "text" || cfg.ShutdownTimeout != 3*time.Second {
 		t.Fatalf("overrides not applied: %+v", cfg)
@@ -43,15 +50,17 @@ func TestLoad_Overrides(t *testing.T) {
 
 func TestLoad_InvalidValuesAreAllReported(t *testing.T) {
 	_, err := Load(envFrom(map[string]string{
-		"PORT":             "70000",
-		"LOG_LEVEL":        "loud",
-		"LOG_FORMAT":       "xml",
-		"SHUTDOWN_TIMEOUT": "-1s",
+		"PORT":               "70000",
+		"LOG_LEVEL":          "loud",
+		"LOG_FORMAT":         "xml",
+		"SHUTDOWN_TIMEOUT":   "-1s",
+		"LLM_PROVIDER":       "gemini",
+		"GENERATION_WORKERS": "0",
 	}))
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	for _, want := range []string{"PORT", "DATABASE_URL", "LOG_LEVEL", "LOG_FORMAT", "SHUTDOWN_TIMEOUT"} {
+	for _, want := range []string{"PORT", "DATABASE_URL", "LOG_LEVEL", "LOG_FORMAT", "SHUTDOWN_TIMEOUT", "LLM_PROVIDER", "GENERATION_WORKERS"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not mention %s", err, want)
 		}

@@ -22,6 +22,16 @@ type Config struct {
 	LogFormat string
 	// ShutdownTimeout bounds how long graceful shutdown may take.
 	ShutdownTimeout time.Duration
+	// LLMProvider is "openai" (default) or "fake" (offline, for development/demos).
+	LLMProvider string
+	// OpenAIAPIKey authenticates to the OpenAI API; empty disables generation.
+	OpenAIAPIKey string
+	// OpenAIBaseURL is the API root (any OpenAI-compatible server works).
+	OpenAIBaseURL string
+	// OpenAIModel is the default model; the settings page may override it.
+	OpenAIModel string
+	// GenerationWorkers is the number of decks generated concurrently.
+	GenerationWorkers int
 }
 
 // LookupFunc matches os.LookupEnv so tests can inject a fake environment.
@@ -33,10 +43,14 @@ type LookupFunc func(key string) (string, bool)
 // @returns the parsed Config, or an error listing every invalid or missing variable.
 func Load(lookup LookupFunc) (Config, error) {
 	cfg := Config{
-		Port:            8080,
-		LogLevel:        slog.LevelInfo,
-		LogFormat:       "json",
-		ShutdownTimeout: 15 * time.Second,
+		Port:              8080,
+		LogLevel:          slog.LevelInfo,
+		LogFormat:         "json",
+		ShutdownTimeout:   15 * time.Second,
+		LLMProvider:       "openai",
+		OpenAIBaseURL:     "https://api.openai.com/v1",
+		OpenAIModel:       "gpt-5-mini",
+		GenerationWorkers: 2,
 	}
 	var errs []error
 
@@ -79,6 +93,36 @@ func Load(lookup LookupFunc) (Config, error) {
 			errs = append(errs, fmt.Errorf("SHUTDOWN_TIMEOUT must be a positive duration like 15s, got %q", v))
 		} else {
 			cfg.ShutdownTimeout = d
+		}
+	}
+
+	if v, ok := lookup("LLM_PROVIDER"); ok && v != "" {
+		switch p := strings.ToLower(v); p {
+		case "openai", "fake":
+			cfg.LLMProvider = p
+		default:
+			errs = append(errs, fmt.Errorf("LLM_PROVIDER must be openai or fake, got %q", v))
+		}
+	}
+	if v, ok := lookup("OPENAI_API_KEY"); ok {
+		cfg.OpenAIAPIKey = strings.TrimSpace(v)
+	}
+	if v, ok := lookup("OPENAI_BASE_URL"); ok && v != "" {
+		if !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
+			errs = append(errs, fmt.Errorf("OPENAI_BASE_URL must start with http:// or https://, got %q", v))
+		} else {
+			cfg.OpenAIBaseURL = strings.TrimRight(v, "/")
+		}
+	}
+	if v, ok := lookup("OPENAI_MODEL"); ok && v != "" {
+		cfg.OpenAIModel = v
+	}
+	if v, ok := lookup("GENERATION_WORKERS"); ok && v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 16 {
+			errs = append(errs, fmt.Errorf("GENERATION_WORKERS must be an integer in 1-16, got %q", v))
+		} else {
+			cfg.GenerationWorkers = n
 		}
 	}
 

@@ -17,8 +17,11 @@ import (
 	// Embed the IANA zone database: the distroless runtime image has no tzdata.
 	_ "time/tzdata"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/config"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/deck"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/generation"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/database"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/logger"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
@@ -73,6 +76,16 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 
 	settingsStore := settings.NewPGStore(pool)
+	llmClient := newLLMClient(cfg, settingsStore, log)
+	genService := generation.NewService(pool, settingsStore, llmClient, log, generation.Config{Workers: cfg.GenerationWorkers})
+	workerCtx, stopWorkers := context.WithCancel(context.Background())
+	defer func() {
+		stopWorkers()
+		genService.Wait()
+	}()
+	if err := genService.Start(workerCtx); err != nil {
+		return err
+	}
 	tokenStore := token.NewPGStore(pool)
 	deckStore := deck.NewPGStore(pool)
 	sourceHandler := source.NewHandler(source.NewPGStore(pool), settingsStore, deckStore)
@@ -80,6 +93,8 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		settings.NewHandler(settingsStore),
 		token.NewHandler(tokenStore),
 		deck.NewHandler(deckStore),
+		card.NewHandler(card.NewPGStore(pool)),
+		generation.NewHandler(genService),
 		moduleFunc(func(mux *http.ServeMux) { sourceHandler.Register(mux, token.RequireToken(tokenStore)) }),
 	}
 
@@ -117,4 +132,36 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	}
 	log.Info("shutdown complete")
 	return nil
+}
+
+// newLLMClient picks the card generation provider from the configuration.
+//
+// @param cfg server configuration.
+// @param st settings store; its llm_model overrides OPENAI_MODEL per call.
+// @param log logger for the startup decision.
+// @returns a ready client (Unconfigured when OpenAI has no key, so the rest of the app works).
+func newLLMClient(cfg config.Config, st settings.Store, log *slog.Logger) llm.Client {
+	if cfg.LLMProvider == "fake" {
+		log.Warn("using the fake LLM provider: generated cards are placeholders")
+		return llm.Fake{}
+	}
+	if cfg.OpenAIAPIKey == "" {
+		log.Warn("OPENAI_API_KEY is not set: card generation is disabled")
+		return llm.Unconfigured{}
+	}
+	model := func() string {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		s, err := st.Get(ctx)
+		if err != nil {
+			log.Warn("failed to read llm_model setting, using default", "error", err)
+			return cfg.OpenAIModel
+		}
+		if s.LLMModel != "" {
+			return s.LLMModel
+		}
+		return cfg.OpenAIModel
+	}
+	log.Info("llm provider ready", "provider", "openai", "base_url", cfg.OpenAIBaseURL, "default_model", cfg.OpenAIModel)
+	return llm.NewOpenAI(cfg.OpenAIBaseURL, cfg.OpenAIAPIKey, model, nil)
 }

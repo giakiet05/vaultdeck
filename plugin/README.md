@@ -1,0 +1,12 @@
+# ofs Flashcards — Obsidian plugin
+
+Sends the notes and folders you select to your self-hosted ofs server, which turns them into spaced-repetition flashcards.
+
+- Right-click a note or folder → **Add to ofs deck…**, or run **ofs: Add current note to deck**.
+- Edits are uploaded after a short delay; deletes and renames are mirrored (renames keep card history).
+- On startup the plugin reconciles hashes with the server, catching changes made while Obsidian was closed.
+- Failed uploads are queued in `data.json` and retried with backoff. The status bar shows `synced`, `N pending` or `offline`; click it to resync.
+
+Settings: server URL, token (created in the ofs web UI), vault key (copy it to other devices using the same vault), upload delay.
+
+Build: `make test-plugin` from the repository root (produces `main.js`), then `make plugin-install VAULT=/path/to/vault`.

@@ -18,3 +18,6 @@ Cards live in ofs and are reviewed in the ofs web UI. Scheduling uses `go-fsrs`.
 - ofs owns the review UX, data and backups; it will be less polished than Anki at first.
 - Offline review is not in the MVP.
 - An Anki export can be added later as an escape hatch.
+
+## Addendum (implementation)
+- The PWA uses a hand-written `manifest.webmanifest` and a small network-first service worker (`web/public/sw.js`) instead of `vite-plugin-pwa`, avoiding the Workbox dependency tree. API calls are never cached, so review data is always fresh.

@@ -1,4 +1,4 @@
-.PHONY: help test test-go test-web test-plugin build up up-db down logs web-lock plugin-lock
+.PHONY: help test test-go test-web test-plugin build up up-db down logs web-lock plugin-lock plugin-install
 
 COMPOSE := docker compose
 
@@ -39,3 +39,9 @@ web-lock: ## Regenerate web/package-lock.json inside a Node container
 plugin-lock: ## Regenerate plugin/package-lock.json inside a Node container
 	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $$(pwd)/plugin:/src -w /src node:26-alpine \
 		npm install --package-lock-only --no-audit --no-fund
+
+plugin-install: test-plugin ## Build the plugin and copy it into a vault: make plugin-install VAULT=~/notes
+	@test -n "$(VAULT)" || (echo "usage: make plugin-install VAULT=/path/to/vault" && exit 1)
+	mkdir -p "$(VAULT)/.obsidian/plugins/ofs-sync"
+	cp plugin/manifest.json plugin/main.js "$(VAULT)/.obsidian/plugins/ofs-sync/"
+	@echo "Installed. In Obsidian: Settings -> Community plugins -> enable 'ofs Flashcards'."

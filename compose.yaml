@@ -13,6 +13,11 @@ services:
       DATABASE_URL: ${DATABASE_URL:-postgres://ofs:ofs@postgres:5432/ofs?sslmode=disable}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       LOG_FORMAT: ${LOG_FORMAT:-json}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      GENERATION_WORKERS: ${GENERATION_WORKERS:-2}
     ports:
       - "${OFS_PORT:-8080}:8080"
     depends_on:

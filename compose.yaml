@@ -79,7 +79,17 @@ services:
       - webmodules:/src/web/node_modules
     command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run typecheck && npm test"]
 
+  plugin-test:
+    image: node:26-alpine
+    profiles: ["test"]
+    working_dir: /src/plugin
+    volumes:
+      - ./plugin:/src/plugin
+      - pluginmodules:/src/plugin/node_modules
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run typecheck && npm test && node esbuild.config.mjs production && chown $$(stat -c %u:%g package.json) main.js"]
+
 volumes:
+  pluginmodules:
   pgdata:
   gomod:
   gobuild:

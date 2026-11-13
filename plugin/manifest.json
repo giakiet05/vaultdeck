@@ -1,0 +1,9 @@
+{
+  "id": "ofs-sync",
+  "name": "ofs Flashcards",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Send notes and folders to your self-hosted ofs server, which turns them into spaced-repetition flashcards.",
+  "author": "giakiet05",
+  "isDesktopOnly": false
+}

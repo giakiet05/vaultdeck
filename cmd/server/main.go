@@ -14,10 +14,16 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+	// Embed the IANA zone database: the distroless runtime image has no tzdata.
+	_ "time/tzdata"
 
 	"github.com/giakiet05/obsidian-flashcard-server/internal/config"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/deck"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/database"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/logger"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/source"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/token"
 	"github.com/giakiet05/obsidian-flashcard-server/migrations"
 	"github.com/giakiet05/obsidian-flashcard-server/web"
 )
@@ -66,9 +72,20 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		return err
 	}
 
+	settingsStore := settings.NewPGStore(pool)
+	tokenStore := token.NewPGStore(pool)
+	deckStore := deck.NewPGStore(pool)
+	sourceHandler := source.NewHandler(source.NewPGStore(pool), settingsStore, deckStore)
+	modules := []module{
+		settings.NewHandler(settingsStore),
+		token.NewHandler(tokenStore),
+		deck.NewHandler(deckStore),
+		moduleFunc(func(mux *http.ServeMux) { sourceHandler.Register(mux, token.RequireToken(tokenStore)) }),
+	}
+
 	srv := &http.Server{
 		Addr:              net.JoinHostPort("", strconv.Itoa(cfg.Port)),
-		Handler:           newRouter(log, pool, webFS),
+		Handler:           newRouter(log, pool, webFS, modules...),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		// Generous because some admin calls (e.g. reconcile) carry many notes.

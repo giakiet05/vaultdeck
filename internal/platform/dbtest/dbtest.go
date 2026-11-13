@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/database"
+	"github.com/giakiet05/obsidian-flashcard-server/migrations"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -70,5 +73,22 @@ func NewPool(t *testing.T) *pgxpool.Pool {
 			t.Errorf("cleanup: failed to drop schema %s: %v", schema, err)
 		}
 	})
+	return pool
+}
+
+// NewMigratedPool is NewPool with every embedded migration applied.
+//
+// @param t the calling test.
+// @returns a pool on a fresh schema containing the full ofs schema.
+func NewMigratedPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool := NewPool(t)
+	ms, err := database.LoadMigrations(migrations.FS)
+	if err != nil {
+		t.Fatalf("failed to load migrations: %v", err)
+	}
+	if _, err := database.Migrate(context.Background(), pool, ms, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatalf("failed to migrate test schema: %v", err)
+	}
 	return pool
 }

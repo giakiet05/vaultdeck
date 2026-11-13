@@ -84,3 +84,19 @@ func WriteError(w http.ResponseWriter, r *http.Request, err error) {
 	body.Error.RequestID = reqID
 	WriteJSON(w, r, apiErr.Status, body)
 }
+
+// Conflict builds a 409 Error.
+//
+// @param code stable error identifier.
+// @param msg client-facing message.
+func Conflict(code, msg string) *Error {
+	return &Error{Status: http.StatusConflict, Code: code, Message: msg}
+}
+
+// Unprocessable builds a 422 Error for well-formed requests that break a business rule.
+//
+// @param code stable error identifier.
+// @param msg client-facing message.
+func Unprocessable(code, msg string) *Error {
+	return &Error{Status: http.StatusUnprocessableEntity, Code: code, Message: msg}
+}

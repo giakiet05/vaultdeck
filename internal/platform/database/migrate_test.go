@@ -1,4 +1,4 @@
-package database
+package database_test
 
 import (
 	"context"
@@ -8,12 +8,13 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/database"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/dbtest"
 	"github.com/giakiet05/obsidian-flashcard-server/migrations"
 )
 
 func TestLoadMigrations_SortsAndSkipsNonSQL(t *testing.T) {
-	ms, err := LoadMigrations(fstest.MapFS{
+	ms, err := database.LoadMigrations(fstest.MapFS{
 		"0002_second.sql": {Data: []byte("SELECT 2")},
 		"0001_first.sql":  {Data: []byte("SELECT 1")},
 		"README.md":       {Data: []byte("docs")},
@@ -35,7 +36,7 @@ func TestLoadMigrations_Rejects(t *testing.T) {
 	}
 	for name, fsys := range tests {
 		t.Run(name, func(t *testing.T) {
-			if _, err := LoadMigrations(fsys); err == nil {
+			if _, err := database.LoadMigrations(fsys); err == nil {
 				t.Fatal("expected error")
 			}
 		})
@@ -43,7 +44,7 @@ func TestLoadMigrations_Rejects(t *testing.T) {
 }
 
 func TestLoadMigrations_RealFilesAreValid(t *testing.T) {
-	ms, err := LoadMigrations(migrations.FS)
+	ms, err := database.LoadMigrations(migrations.FS)
 	if err != nil {
 		t.Fatalf("embedded migrations invalid: %v", err)
 	}
@@ -57,15 +58,15 @@ func TestMigrate_AppliesOnceAndIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	ms, err := LoadMigrations(migrations.FS)
+	ms, err := database.LoadMigrations(migrations.FS)
 	if err != nil {
 		t.Fatal(err)
 	}
-	n, err := Migrate(ctx, pool, ms, log)
+	n, err := database.Migrate(ctx, pool, ms, log)
 	if err != nil || n != len(ms) {
 		t.Fatalf("first run: applied=%d err=%v", n, err)
 	}
-	n, err = Migrate(ctx, pool, ms, log)
+	n, err = database.Migrate(ctx, pool, ms, log)
 	if err != nil || n != 0 {
 		t.Fatalf("second run should be a no-op: applied=%d err=%v", n, err)
 	}
@@ -82,11 +83,11 @@ func TestMigrate_FailedMigrationRollsBack(t *testing.T) {
 	ctx := context.Background()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	ms := []Migration{
+	ms := []database.Migration{
 		{Version: 1, Name: "ok", SQL: `CREATE TABLE t1 (id int)`},
 		{Version: 2, Name: "broken", SQL: `CREATE TABLE t2 (id int); SELECT * FROM no_such_table`},
 	}
-	n, err := Migrate(ctx, pool, ms, log)
+	n, err := database.Migrate(ctx, pool, ms, log)
 	if err == nil || n != 1 || !strings.Contains(err.Error(), "0002_broken") {
 		t.Fatalf("applied=%d err=%v", n, err)
 	}

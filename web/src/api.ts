@@ -1,12 +1,27 @@
+import type {
+  Card,
+  CardInput,
+  Deck,
+  DeckNote,
+  DeckOverrides,
+  Job,
+  NextCard,
+  Rating,
+  Settings,
+  Source,
+  Stats,
+  Token,
+} from "./types";
+
 /** Shape of every error response returned by the ofs API. */
 export interface ApiErrorBody {
   error: { code: string; message: string; request_id?: string };
 }
 
-/** Error thrown by apiGet for non-2xx responses. */
+/** Error thrown by API calls for non-2xx responses. */
 export class ApiError extends Error {
   /**
-   * @param status HTTP status code.
+   * @param status HTTP status code (0 for network failures).
    * @param code stable machine-readable code from the server, or "network_error"/"bad_response".
    * @param message human-readable message.
    */
@@ -27,40 +42,60 @@ export interface Health {
 }
 
 /**
- * Performs a GET against the ofs API and decodes JSON.
+ * Performs a request against the ofs API and decodes JSON.
  * A non-2xx response is returned as data (not thrown) only when its status is in
  * `acceptStatuses`, e.g. the 503 "degraded" health body.
  *
  * @param path API path starting with /api/.
+ * @param init method and optional JSON body.
  * @param acceptStatuses extra non-2xx statuses whose JSON body is a valid result.
  * @param fetchImpl injectable fetch for tests.
- * @returns the decoded body.
+ * @returns the decoded body (undefined for empty 204 responses).
  * @throws ApiError on network failures, unexpected statuses or invalid JSON.
  */
-export async function apiGet<T>(
+export async function apiRequest<T>(
   path: string,
+  init: { method?: string; body?: unknown } = {},
   acceptStatuses: number[] = [],
   fetchImpl: typeof fetch = fetch,
 ): Promise<T> {
   let res: Response;
   try {
-    res = await fetchImpl(path, { headers: { Accept: "application/json" } });
+    res = await fetchImpl(path, {
+      method: init.method ?? "GET",
+      headers: { Accept: "application/json", ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
   } catch (err) {
     throw new ApiError(0, "network_error", `cannot reach server: ${String(err)}`);
   }
 
-  let body: unknown;
-  try {
-    body = await res.json();
-  } catch (err) {
-    throw new ApiError(res.status, "bad_response", `invalid JSON from ${path}: ${String(err)}`);
+  const text = await res.text();
+  let body: unknown = undefined;
+  if (text !== "") {
+    try {
+      body = JSON.parse(text);
+    } catch (err) {
+      throw new ApiError(res.status, "bad_response", `invalid JSON from ${path}: ${String(err)}`);
+    }
   }
 
   if (res.ok || acceptStatuses.includes(res.status)) {
     return body as T;
   }
-  const e = (body as Partial<ApiErrorBody>).error;
+  const e = (body as Partial<ApiErrorBody> | undefined)?.error;
   throw new ApiError(res.status, e?.code ?? "http_error", e?.message ?? `HTTP ${res.status}`);
+}
+
+/**
+ * GET helper kept for backwards compatibility with the first milestone.
+ *
+ * @param path API path.
+ * @param acceptStatuses extra statuses accepted as data.
+ * @param fetchImpl injectable fetch.
+ */
+export function apiGet<T>(path: string, acceptStatuses: number[] = [], fetchImpl: typeof fetch = fetch): Promise<T> {
+  return apiRequest<T>(path, {}, acceptStatuses, fetchImpl);
 }
 
 /**
@@ -70,4 +105,85 @@ export async function apiGet<T>(
  */
 export function getHealth(fetchImpl: typeof fetch = fetch): Promise<Health> {
   return apiGet<Health>("/api/health", [503], fetchImpl);
+}
+
+/** Builds a query string, skipping empty values. */
+function qs(params: Record<string, string | number | undefined>): string {
+  const sp = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== "") sp.set(k, String(v));
+  }
+  const s = sp.toString();
+  return s ? `?${s}` : "";
+}
+
+/** Card list filter. */
+export interface CardFilter {
+  deck_id?: string;
+  note_id?: string;
+  status?: string;
+  type?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+/** Typed endpoints of the ofs API. */
+export const api = {
+  decks: () => apiRequest<Deck[]>("/api/decks"),
+  deck: (id: string) => apiRequest<Deck>(`/api/decks/${id}`),
+  createDeck: (input: { name: string; description: string; options: DeckOverrides }) =>
+    apiRequest<Deck>("/api/decks", { method: "POST", body: input }),
+  updateDeck: (id: string, input: { name: string; description: string; options: DeckOverrides }) =>
+    apiRequest<Deck>(`/api/decks/${id}`, { method: "PUT", body: input }),
+  deleteDeck: (id: string) => apiRequest<void>(`/api/decks/${id}`, { method: "DELETE" }),
+
+  deckSources: (id: string) => apiRequest<Source[]>(`/api/decks/${id}/sources`),
+  removeSource: (id: string) => apiRequest<void>(`/api/sources/${id}`, { method: "DELETE" }),
+  deckNotes: (id: string) => apiRequest<DeckNote[]>(`/api/decks/${id}/notes`),
+
+  sync: (deckId: string) => apiRequest<Job>(`/api/decks/${deckId}/sync`, { method: "POST" }),
+  deckJobs: (deckId: string, limit = 10) => apiRequest<Job[]>(`/api/decks/${deckId}/jobs${qs({ limit })}`),
+  jobs: (limit = 20) => apiRequest<Job[]>(`/api/jobs${qs({ limit })}`),
+  job: (id: string) => apiRequest<Job>(`/api/jobs/${id}`),
+
+  cards: (f: CardFilter) =>
+    apiRequest<{ cards: Card[]; total: number }>(`/api/cards${qs({ ...f })}`),
+  createCard: (deckId: string, input: CardInput) =>
+    apiRequest<Card>(`/api/decks/${deckId}/cards`, { method: "POST", body: input }),
+  updateCard: (id: string, input: CardInput) => apiRequest<Card>(`/api/cards/${id}`, { method: "PUT", body: input }),
+  deleteCard: (id: string) => apiRequest<void>(`/api/cards/${id}`, { method: "DELETE" }),
+  archiveCard: (id: string) => apiRequest<void>(`/api/cards/${id}/archive`, { method: "POST" }),
+  unarchiveCard: (id: string) => apiRequest<void>(`/api/cards/${id}/unarchive`, { method: "POST" }),
+  regenerateCard: (id: string) => apiRequest<void>(`/api/cards/${id}/regenerate`, { method: "POST" }),
+  approveDrafts: (deckId: string, ids?: string[]) =>
+    apiRequest<{ approved: number; archived: number }>(`/api/decks/${deckId}/drafts/approve`, {
+      method: "POST",
+      body: { ids: ids ?? [] },
+    }),
+  rejectDrafts: (deckId: string, ids?: string[]) =>
+    apiRequest<{ rejected: number }>(`/api/decks/${deckId}/drafts/reject`, { method: "POST", body: { ids: ids ?? [] } }),
+
+  nextCard: (deckId?: string) => apiRequest<NextCard>(`/api/review/next${qs({ deck_id: deckId })}`),
+  rate: (cardId: string, rating: Rating) =>
+    apiRequest<unknown>(`/api/review/${cardId}`, { method: "POST", body: { rating } }),
+  stats: (deckId?: string) => apiRequest<Stats>(`/api/stats${qs({ deck_id: deckId })}`),
+
+  settings: () => apiRequest<Settings>("/api/settings"),
+  defaultSettings: () => apiRequest<Settings>("/api/settings/defaults"),
+  saveSettings: (s: Settings) => apiRequest<Settings>("/api/settings", { method: "PUT", body: s }),
+
+  tokens: () => apiRequest<Token[]>("/api/tokens"),
+  createToken: (name: string) => apiRequest<Token & { token: string }>("/api/tokens", { method: "POST", body: { name } }),
+  revokeToken: (id: string) => apiRequest<void>(`/api/tokens/${id}`, { method: "DELETE" }),
+};
+
+/**
+ * Extracts a user-facing message from any thrown value.
+ *
+ * @param err the error.
+ */
+export function errorText(err: unknown): string {
+  if (err instanceof ApiError) return err.message;
+  return err instanceof Error ? err.message : String(err);
 }

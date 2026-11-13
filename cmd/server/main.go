@@ -20,10 +20,12 @@ import (
 	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/config"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/deck"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/export"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/generation"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/database"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/logger"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/review"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/source"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/token"
@@ -95,6 +97,8 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		deck.NewHandler(deckStore),
 		card.NewHandler(card.NewPGStore(pool)),
 		generation.NewHandler(genService),
+		review.NewHandler(review.NewService(pool, settingsStore, time.Now)),
+		export.NewHandler(pool),
 		moduleFunc(func(mux *http.ServeMux) { sourceHandler.Register(mux, token.RequireToken(tokenStore)) }),
 	}
 

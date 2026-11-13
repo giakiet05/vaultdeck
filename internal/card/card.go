@@ -254,6 +254,10 @@ func (s *PGStore) Get(ctx context.Context, id string) (Card, error) {
 // @param deckID target deck.
 // @param in validated input.
 func (s *PGStore) Create(ctx context.Context, deckID string, in Input) (Card, error) {
+	if in.Tags == nil {
+		// The column is NOT NULL; callers that skip Normalize must not break inserts.
+		in.Tags = []string{}
+	}
 	data, err := json.Marshal(in.Data)
 	if err != nil {
 		return Card{}, fmt.Errorf("failed to encode card data: %w", err)
@@ -278,6 +282,10 @@ func (s *PGStore) Create(ctx context.Context, deckID string, in Input) (Card, er
 // @param id card ID.
 // @param in validated input.
 func (s *PGStore) Update(ctx context.Context, id string, in Input) (Card, error) {
+	if in.Tags == nil {
+		// The column is NOT NULL; callers that skip Normalize must not break inserts.
+		in.Tags = []string{}
+	}
 	data, err := json.Marshal(in.Data)
 	if err != nil {
 		return Card{}, fmt.Errorf("failed to encode card data: %w", err)

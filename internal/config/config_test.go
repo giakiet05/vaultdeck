@@ -1,0 +1,59 @@
+package config
+
+import (
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+)
+
+// envFrom builds a LookupFunc backed by a map.
+func envFrom(m map[string]string) LookupFunc {
+	return func(k string) (string, bool) {
+		v, ok := m[k]
+		return v, ok
+	}
+}
+
+func TestLoad_Defaults(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{"DATABASE_URL": "postgres://x"}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Port != 8080 || cfg.LogLevel != slog.LevelInfo || cfg.LogFormat != "json" || cfg.ShutdownTimeout != 15*time.Second {
+		t.Fatalf("unexpected defaults: %+v", cfg)
+	}
+}
+
+func TestLoad_Overrides(t *testing.T) {
+	cfg, err := Load(envFrom(map[string]string{
+		"DATABASE_URL":     "postgres://x",
+		"PORT":             "9000",
+		"LOG_LEVEL":        "debug",
+		"LOG_FORMAT":       "TEXT",
+		"SHUTDOWN_TIMEOUT": "3s",
+	}))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if cfg.Port != 9000 || cfg.LogLevel != slog.LevelDebug || cfg.LogFormat != "text" || cfg.ShutdownTimeout != 3*time.Second {
+		t.Fatalf("overrides not applied: %+v", cfg)
+	}
+}
+
+func TestLoad_InvalidValuesAreAllReported(t *testing.T) {
+	_, err := Load(envFrom(map[string]string{
+		"PORT":             "70000",
+		"LOG_LEVEL":        "loud",
+		"LOG_FORMAT":       "xml",
+		"SHUTDOWN_TIMEOUT": "-1s",
+	}))
+	if err == nil {
+		t.Fatal("expected error")
+	}
+	for _, want := range []string{"PORT", "DATABASE_URL", "LOG_LEVEL", "LOG_FORMAT", "SHUTDOWN_TIMEOUT"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %s", err, want)
+		}
+	}
+}

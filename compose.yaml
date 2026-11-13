@@ -1,0 +1,86 @@
+# ofs deployment + test stack.
+#
+# Run with the bundled Postgres:   COMPOSE_PROFILES=db docker compose up -d --build
+# Run against your own Postgres:   set DATABASE_URL in .env, then docker compose up -d --build
+# Run all tests:                   make test
+
+services:
+  ofs:
+    build: .
+    image: ofs:local
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgres://ofs:ofs@postgres:5432/ofs?sslmode=disable}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+    ports:
+      - "${OFS_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+        # Not required: when using an external DATABASE_URL the db profile stays off.
+        required: false
+
+  postgres:
+    image: postgres:18-alpine
+    profiles: ["db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ofs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ofs}
+      POSTGRES_DB: ofs
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ofs -d ofs"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # --- test profile: throwaway database + test runners ---
+
+  test-postgres:
+    image: postgres:18-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: test
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  go-test:
+    image: golang:1.27
+    profiles: ["test"]
+    working_dir: /src
+    environment:
+      TEST_DATABASE_URL: postgres://test:test@test-postgres:5432/test?sslmode=disable
+      GOFLAGS: -buildvcs=false
+    volumes:
+      - .:/src
+      - gomod:/go/pkg/mod
+      - gobuild:/root/.cache/go-build
+    command: ["sh", "-c", "go vet ./... && go test -race -count=1 ./..."]
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+
+  web-test:
+    image: node:26-alpine
+    profiles: ["test"]
+    working_dir: /src/web
+    volumes:
+      - ./web:/src/web
+      - webmodules:/src/web/node_modules
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run typecheck && npm test"]
+
+volumes:
+  pgdata:
+  gomod:
+  gobuild:
+  webmodules:

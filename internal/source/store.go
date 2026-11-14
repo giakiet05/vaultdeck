@@ -46,6 +46,9 @@ type DeckNote struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 	DeletedAt *time.Time `json:"deleted_at"`
 	Cards     int        `json:"cards"`
+	// SourceIDs lists the deck sources selecting this note; empty when none does
+	// anymore (e.g. a note kept for its cards after its source was removed).
+	SourceIDs []string `json:"source_ids"`
 }
 
 // Note is a stored note with its content.

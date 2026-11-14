@@ -115,3 +115,27 @@ func TestPlanReconcile_EditedAndMovedIsDeletePlusCreate(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+func TestAssignSources(t *testing.T) {
+	sources := []Source{
+		{ID: "go", VaultID: "v1", Path: "go", Kind: KindFolder, Exclude: []string{"drafts/"}},
+		{ID: "ch", VaultID: "v1", Path: "go/concurrency/channels.md", Kind: KindFile},
+		{ID: "other-vault", VaultID: "v2", Path: "go", Kind: KindFolder},
+		{ID: "db", VaultID: "v1", Path: "db", Kind: KindFolder},
+	}
+	notes := []DeckNote{
+		{Path: "go/concurrency/channels.md", VaultID: "v1"}, // folder and file source overlap
+		{Path: "go/drafts/x.md", VaultID: "v1"},             // excluded by the folder rule
+		{Path: "go/private.md", VaultID: "v1"},              // excluded globally
+		{Path: "db/migrations.md", VaultID: "v1"},
+		{Path: "dbx/other.md", VaultID: "v1"}, // prefix of "db" but not inside it
+	}
+	AssignSources(notes, sources, []string{"private.md"})
+
+	want := [][]string{{"go", "ch"}, {}, {}, {"db"}, {}}
+	for i, n := range notes {
+		if !reflect.DeepEqual(n.SourceIDs, want[i]) {
+			t.Errorf("%s: got %v, want %v", n.Path, n.SourceIDs, want[i])
+		}
+	}
+}

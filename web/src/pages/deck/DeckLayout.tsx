@@ -22,7 +22,7 @@ export function useDeck(): DeckContext {
 }
 
 /**
- * Deck shell: header, stats and tabs (overview, cards, drafts, notes, settings).
+ * Deck shell: header, stats and tabs (overview, cards, drafts, sources, settings).
  * Owns the job polling so stats refresh when generation finishes, whichever tab is open.
  */
 export function DeckLayout() {
@@ -79,7 +79,7 @@ export function DeckLayout() {
         </NavLink>
         <NavLink to="cards">Cards</NavLink>
         <NavLink to="drafts">Drafts{d.counts.drafts > 0 ? ` (${d.counts.drafts})` : ""}</NavLink>
-        <NavLink to="notes">Notes</NavLink>
+        <NavLink to="sources">Sources</NavLink>
         <NavLink to="settings">Settings</NavLink>
       </nav>
 

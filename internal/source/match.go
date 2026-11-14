@@ -148,3 +148,22 @@ func MatchingDecks(rules []Rule, notePath string, globalExcludes []string) []str
 	}
 	return out
 }
+
+// AssignSources sets SourceIDs on each note to the sources that select it, so the
+// UI can group notes by source. Uses the same matching rules as ingest.
+//
+// @param notes deck notes; modified in place. SourceIDs is never nil afterwards.
+// @param sources the deck's sources.
+// @param globalExcludes excludes from the settings.
+func AssignSources(notes []DeckNote, sources []Source, globalExcludes []string) {
+	for i := range notes {
+		ids := []string{}
+		for _, s := range sources {
+			rule := Rule{DeckID: s.DeckID, Path: s.Path, Kind: s.Kind, Exclude: s.Exclude}
+			if s.VaultID == notes[i].VaultID && Matches(rule, notes[i].Path, globalExcludes) {
+				ids = append(ids, s.ID)
+			}
+		}
+		notes[i].SourceIDs = ids
+	}
+}

@@ -204,3 +204,66 @@ describe("Deck cards tab", () => {
     expect(screen.getByRole("link", { name: "Cards" }).className).toContain("active");
   });
 });
+
+describe("Deck overview tab", () => {
+  it("lists the deck's sources and links to the sources tab", async () => {
+    routeFetch({
+      "/api/health": healthy,
+      "/api/decks/d1/jobs": () => [200, []],
+      "/api/decks/d1/sources": () => [
+        200,
+        [{ id: "s1", deck_id: "d1", vault_id: "v1", vault_name: "Obsidian Vault", path: "4_Knowledge/DB", kind: "folder", exclude: [], created_at: "" }],
+      ],
+      "/api/decks/d1": () => [200, deck],
+    });
+    renderAt("/decks/d1");
+    expect(await screen.findByText(/Obsidian Vault\/4_Knowledge\/DB/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Manage" }).getAttribute("href")).toBe("/decks/d1/sources");
+    expect(screen.getByRole("link", { name: "Sources" }).getAttribute("href")).toBe("/decks/d1/sources");
+  });
+});
+
+describe("Deck sources tab", () => {
+  it("shows a source's notes only after clicking it, with paths relative to the folder", async () => {
+    const note = (id: string, path: string, source_ids: string[]) => ({
+      id,
+      vault_name: "Obsidian Vault",
+      path,
+      status: "new",
+      size: 1,
+      updated_at: new Date().toISOString(),
+      deleted_at: null,
+      cards: 0,
+      source_ids,
+    });
+    routeFetch({
+      "/api/health": healthy,
+      "/api/decks/d1/jobs": () => [200, []],
+      "/api/decks/d1/sources": () => [
+        200,
+        [
+          { id: "s1", deck_id: "d1", vault_id: "v1", vault_name: "Obsidian Vault", path: "4_Knowledge/DB", kind: "folder", exclude: [], created_at: "" },
+          { id: "s2", deck_id: "d1", vault_id: "v1", vault_name: "Obsidian Vault", path: "go", kind: "folder", exclude: [], created_at: "" },
+        ],
+      ],
+      "/api/decks/d1/notes": () => [200, [note("n1", "4_Knowledge/DB/migrations.md", ["s1"]), note("n2", "old/gone.md", [])]],
+      "/api/decks/d1": () => [200, deck],
+    });
+    renderAt("/decks/d1/sources");
+
+    const db = await screen.findByRole("button", { name: /4_Knowledge\/DB/ });
+    expect(db.textContent).toContain("1 note");
+    expect(screen.getByRole("button", { name: /Obsidian Vault\/go/ }).textContent).toContain("0 notes");
+    expect(screen.queryByText("migrations.md")).toBeNull();
+
+    fireEvent.click(db);
+    expect(db.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("migrations.md").getAttribute("title")).toBe("4_Knowledge/DB/migrations.md");
+
+    fireEvent.click(screen.getByRole("button", { name: /Other notes/ }));
+    expect(screen.getByText("old/gone.md")).toBeTruthy();
+
+    fireEvent.click(db);
+    expect(screen.queryByText("migrations.md")).toBeNull();
+  });
+});

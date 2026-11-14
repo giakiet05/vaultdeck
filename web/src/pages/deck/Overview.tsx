@@ -6,12 +6,13 @@ import { timeAgo } from "../../lib/format";
 import type { Job } from "../../types";
 import { useDeck } from "./DeckLayout";
 
-/** Deck overview tab: sync, study shortcuts and recent generation jobs. */
+/** Deck overview tab: sync, study shortcuts, sources summary and recent generation jobs. */
 export function DeckOverview() {
   const { id = "" } = useParams();
   const { deck: d, activeJob } = useDeck();
   const qc = useQueryClient();
   const jobs = useQuery({ queryKey: ["jobs", id], queryFn: () => api.deckJobs(id) });
+  const sources = useQuery({ queryKey: ["sources", id], queryFn: () => api.deckSources(id) });
 
   const sync = useMutation({
     mutationFn: () => api.sync(id),
@@ -34,12 +35,25 @@ export function DeckOverview() {
       <ErrorBox error={sync.error} />
       {activeJob && <JobProgress job={activeJob} />}
 
-      {d.counts.notes === 0 && (
-        <p className="muted">
-          No notes yet. In Obsidian, right-click a note or folder → Add to ofs deck… and pick “{d.name}”. Sources are listed under{" "}
-          <Link to="notes">Notes</Link>.
-        </p>
+      <div className="title-row">
+        <h2>Sources</h2>
+        <Link className="small" to="sources">
+          Manage
+        </Link>
+      </div>
+      <ErrorBox error={sources.error} />
+      {sources.data?.length === 0 && (
+        <p className="muted">No sources yet. In Obsidian, right-click a note or folder → Add to ofs deck… and pick “{d.name}”.</p>
       )}
+      <ul className="plain-list">
+        {sources.data?.map((s) => (
+          <li key={s.id}>
+            <span>
+              <Badge kind={s.kind}>{s.kind}</Badge> {s.vault_name}/{s.path || "(whole vault)"}
+            </span>
+          </li>
+        ))}
+      </ul>
 
       <h2>Recent sync jobs</h2>
       {jobs.data?.length === 0 && <p className="muted">No sync jobs yet.</p>}

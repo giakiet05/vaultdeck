@@ -5,9 +5,9 @@ import { DashboardPage } from "./pages/Dashboard";
 import { DeckCards } from "./pages/deck/Cards";
 import { DeckDrafts } from "./pages/deck/Drafts";
 import { DeckLayout } from "./pages/deck/DeckLayout";
-import { DeckNotes } from "./pages/deck/Notes";
 import { DeckOverview } from "./pages/deck/Overview";
 import { DeckSettings } from "./pages/deck/Settings";
+import { DeckSources } from "./pages/deck/Sources";
 import { DecksPage } from "./pages/Decks";
 import { ReviewPage } from "./pages/Review";
 import { SettingsPage } from "./pages/Settings";
@@ -53,7 +53,7 @@ export function App() {
             <Route index element={<DeckOverview />} />
             <Route path="cards" element={<DeckCards />} />
             <Route path="drafts" element={<DeckDrafts />} />
-            <Route path="notes" element={<DeckNotes />} />
+            <Route path="sources" element={<DeckSources />} />
             <Route path="settings" element={<DeckSettings />} />
           </Route>
           <Route path="/cards" element={<LegacyCardsRedirect />} />

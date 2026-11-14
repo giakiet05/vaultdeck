@@ -416,7 +416,7 @@ func (h *Handler) removeSource(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// listDeckNotes returns a deck's notes.
+// listDeckNotes returns a deck's notes, each tagged with the deck sources that select it.
 func (h *Handler) listDeckNotes(w http.ResponseWriter, r *http.Request) {
 	id, err := httpx.PathUUID(r, "id")
 	if err != nil {
@@ -428,6 +428,17 @@ func (h *Handler) listDeckNotes(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
+	srcs, err := h.store.ListDeckSources(r.Context(), id)
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	st, err := h.settings.Get(r.Context())
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	AssignSources(notes, srcs, st.Excludes)
 	httpx.WriteJSON(w, r, http.StatusOK, notes)
 }
 

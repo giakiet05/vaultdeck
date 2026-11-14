@@ -90,6 +90,8 @@ export interface DeckNote {
   updated_at: string;
   deleted_at: string | null;
   cards: number;
+  /** IDs of the deck sources selecting this note; empty when no source covers it anymore. */
+  source_ids: string[];
 }
 
 /** FSRS schedule of a card. */

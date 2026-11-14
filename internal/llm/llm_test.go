@@ -108,6 +108,16 @@ func TestOpenAI_GenerateRetriesAndDecodes(t *testing.T) {
 	if sent.Model != "test-model" || !sent.ResponseFormat.JSONSchema.Strict || len(sent.Messages) != 2 {
 		t.Fatalf("unexpected request: %+v", sent)
 	}
+	// Some models (e.g. gpt-6-luna) reject sampling params, so the request must never carry them.
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(*body, &raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"temperature", "top_p"} {
+		if _, ok := raw[k]; ok {
+			t.Fatalf("request must not send %q: %s", k, *body)
+		}
+	}
 }
 
 func TestOpenAI_GivesUpOnClientErrors(t *testing.T) {

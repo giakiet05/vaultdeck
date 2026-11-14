@@ -1,11 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
-import { NavLink, Route, Routes } from "react-router";
+import { Navigate, NavLink, Route, Routes, useSearchParams } from "react-router";
 import { getHealth } from "./api";
-import { CardsPage } from "./pages/Cards";
 import { DashboardPage } from "./pages/Dashboard";
-import { DeckDetailPage } from "./pages/DeckDetail";
+import { DeckCards } from "./pages/deck/Cards";
+import { DeckDrafts } from "./pages/deck/Drafts";
+import { DeckLayout } from "./pages/deck/DeckLayout";
+import { DeckNotes } from "./pages/deck/Notes";
+import { DeckOverview } from "./pages/deck/Overview";
+import { DeckSettings } from "./pages/deck/Settings";
 import { DecksPage } from "./pages/Decks";
-import { DraftsPage } from "./pages/Drafts";
 import { ReviewPage } from "./pages/Review";
 import { SettingsPage } from "./pages/Settings";
 
@@ -35,7 +38,6 @@ export function App() {
         <nav>
           <NavLink to="/review">Review</NavLink>
           <NavLink to="/decks">Decks</NavLink>
-          <NavLink to="/cards">Cards</NavLink>
           <NavLink to="/settings">Settings</NavLink>
         </nav>
         <span role="status" className={`health ${ok ? "ok" : "warn"}`} title={status}>
@@ -47,13 +49,32 @@ export function App() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/review" element={<ReviewPage />} />
           <Route path="/decks" element={<DecksPage />} />
-          <Route path="/decks/:id" element={<DeckDetailPage />} />
-          <Route path="/decks/:id/drafts" element={<DraftsPage />} />
-          <Route path="/cards" element={<CardsPage />} />
+          <Route path="/decks/:id" element={<DeckLayout />}>
+            <Route index element={<DeckOverview />} />
+            <Route path="cards" element={<DeckCards />} />
+            <Route path="drafts" element={<DeckDrafts />} />
+            <Route path="notes" element={<DeckNotes />} />
+            <Route path="settings" element={<DeckSettings />} />
+          </Route>
+          <Route path="/cards" element={<LegacyCardsRedirect />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>
       </main>
     </div>
   );
+}
+
+/**
+ * Keeps old /cards?deck=X links working now that cards live inside a deck.
+ * Redirects to that deck's cards tab (keeping the other filters), or to the deck list without a deck.
+ */
+function LegacyCardsRedirect() {
+  const [params] = useSearchParams();
+  const deck = params.get("deck");
+  if (!deck) return <Navigate to="/decks" replace />;
+  const rest = new URLSearchParams(params);
+  rest.delete("deck");
+  const qs = rest.toString();
+  return <Navigate to={`/decks/${encodeURIComponent(deck)}/cards${qs ? `?${qs}` : ""}`} replace />;
 }

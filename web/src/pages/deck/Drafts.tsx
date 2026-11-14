@@ -1,17 +1,16 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router";
+import { useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
-import { CardEditor } from "../components/CardEditor";
-import { CardFace } from "../components/CardFace";
-import { Badge, ErrorBox, Loading } from "../components/ui";
-import type { Card, CardInput } from "../types";
+import { api } from "../../api";
+import { CardEditor } from "../../components/CardEditor";
+import { CardFace } from "../../components/CardFace";
+import { Badge, ErrorBox, Loading } from "../../components/ui";
+import type { Card, CardInput } from "../../types";
 
-/** Lists a deck's AI-generated drafts for editing, approval or rejection. */
-export function DraftsPage() {
+/** Deck drafts tab: AI-generated drafts for editing, approval or rejection. */
+export function DeckDrafts() {
   const { id = "" } = useParams();
   const qc = useQueryClient();
-  const deck = useQuery({ queryKey: ["deck", id], queryFn: () => api.deck(id) });
   const drafts = useQuery({
     queryKey: ["drafts", id],
     queryFn: () => api.cards({ deck_id: id, status: "draft", limit: 500 }),
@@ -42,13 +41,10 @@ export function DraftsPage() {
   }
 
   return (
-    <section>
-      <p>
-        <Link to={`/decks/${id}`}>← {deck.data?.name ?? "Deck"}</Link>
-      </p>
-      <h1>Drafts ({cards.length})</h1>
+    <>
+      <h2>Drafts ({cards.length})</h2>
       {cards.length === 0 ? (
-        <p className="muted">No drafts. Press Sync on the deck page after adding or editing notes.</p>
+        <p className="muted">No drafts. Press Sync on the Overview tab after adding or editing notes.</p>
       ) : (
         <div className="row wrap sticky-actions">
           <button type="button" className="primary" disabled={approve.isPending} onClick={() => approve.mutate(undefined)}>
@@ -97,7 +93,7 @@ export function DraftsPage() {
           ))}
         </div>
       ))}
-    </section>
+    </>
   );
 }
 

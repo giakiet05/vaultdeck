@@ -54,12 +54,31 @@ function makeCard(p: Partial<Card>): Card {
 
 const healthy = (): [number, unknown] => [200, { status: "ok", database: "ok" }];
 
+const deck = {
+  id: "d1",
+  name: "Go",
+  description: "",
+  options: {},
+  needs_sync: false,
+  counts: { notes: 1, active: 1, due_now: 0, new: 1, drafts: 2, pending_notes: 0 },
+  updated_at: "",
+};
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
 describe("App shell", () => {
+  it("has no top-level Cards tab", async () => {
+    routeFetch({ "/api/health": healthy, "/api/stats": () => [200, {}], "/api/decks": () => [200, []] });
+    renderAt("/decks");
+    await screen.findByText("server ok · database ok");
+    const nav = screen.getByRole("navigation");
+    expect(nav.textContent).not.toContain("Cards");
+    expect(nav.textContent).toContain("Decks");
+  });
+
   it("shows healthy status", async () => {
     routeFetch({ "/api/health": healthy, "/api/stats": () => [500, {}], "/api/decks": () => [200, []] });
     renderAt("/settings-nowhere");
@@ -134,7 +153,8 @@ describe("Drafts page", () => {
     const calls = routeFetch({
       "/api/health": healthy,
       "/api/decks/d1/drafts/approve": () => [200, { approved: 2, archived: 1 }],
-      "/api/decks/d1": () => [200, { id: "d1", name: "Go", counts: {} }],
+      "/api/decks/d1/jobs": () => [200, []],
+      "/api/decks/d1": () => [200, deck],
       "/api/cards": () => [200, { total: 2, cards: [makeCard({ id: "a", status: "draft" }), makeCard({ id: "b", status: "draft", type: "cloze", front: "Go has {{goroutines}}" })] }],
       "/api/stats": () => [200, {}],
       "/api/decks": () => [200, []],
@@ -145,5 +165,42 @@ describe("Drafts page", () => {
     expect(calls.some((c) => c.url === "/api/decks/d1/drafts/approve" && c.init?.method === "POST")).toBe(true);
     // Drafts are shown revealed, so the cloze answer is visible.
     expect(screen.getByText("goroutines")).toBeTruthy();
+  });
+});
+
+describe("Deck cards tab", () => {
+  it("lists only the deck's cards and creates new cards in that deck", async () => {
+    const calls = routeFetch({
+      "/api/health": healthy,
+      "/api/decks/d1/jobs": () => [200, []],
+      "/api/decks/d1/cards": () => [201, makeCard({ id: "new" })],
+      "/api/decks/d1": () => [200, deck],
+      "/api/cards": () => [200, { total: 1, cards: [makeCard({})] }],
+    });
+    renderAt("/decks/d1/cards");
+
+    expect(await screen.findByText("What blocks?")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Go" })).toBeTruthy();
+    expect(screen.queryByLabelText("Deck")).toBeNull();
+    const list = calls.find((c) => c.url.startsWith("/api/cards"));
+    expect(list?.url).toContain("deck_id=d1");
+
+    const newCard = screen.getByText("New card").closest("button");
+    expect(newCard?.disabled).toBe(false);
+  });
+
+  it("redirects legacy /cards?deck= links to the deck's cards tab", async () => {
+    const calls = routeFetch({
+      "/api/health": healthy,
+      "/api/decks/d1/jobs": () => [200, []],
+      "/api/decks/d1": () => [200, deck],
+      "/api/cards": () => [200, { total: 0, cards: [] }],
+    });
+    renderAt("/cards?deck=d1&status=archived");
+    expect(await screen.findByText("0 cards")).toBeTruthy();
+    const list = calls.find((c) => c.url.startsWith("/api/cards"));
+    expect(list?.url).toContain("deck_id=d1");
+    expect(list?.url).toContain("status=archived");
+    expect(screen.getByRole("link", { name: "Cards" }).className).toContain("active");
   });
 });

@@ -1,18 +1,18 @@
 import { useState } from "react";
-import { useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../api";
-import { CardEditor } from "../components/CardEditor";
-import { Badge, ErrorBox, Loading } from "../components/ui";
-import { formatInterval } from "../lib/format";
-import type { Card, CardInput } from "../types";
+import { api } from "../../api";
+import { CardEditor } from "../../components/CardEditor";
+import { Badge, ErrorBox, Loading } from "../../components/ui";
+import { formatInterval } from "../../lib/format";
+import type { Card, CardInput } from "../../types";
 
 const PAGE = 50;
 
-/** Card browser with filters, search, editing and manual card creation. */
-export function CardsPage() {
+/** Deck cards tab: card browser of one deck with filters, search, editing and manual card creation. */
+export function DeckCards() {
+  const { id: deck = "" } = useParams();
   const [params, setParams] = useSearchParams();
-  const deck = params.get("deck") ?? "";
   const status = params.get("status") ?? "";
   const type = params.get("type") ?? "";
   const q = params.get("q") ?? "";
@@ -20,7 +20,6 @@ export function CardsPage() {
   const qc = useQueryClient();
   const [editing, setEditing] = useState<Card | "new" | null>(null);
 
-  const decks = useQuery({ queryKey: ["decks"], queryFn: api.decks });
   const cards = useQuery({
     queryKey: ["cards", deck, status, type, q, offset],
     queryFn: () => api.cards({ deck_id: deck, status, type, q, limit: PAGE, offset }),
@@ -39,6 +38,7 @@ export function CardsPage() {
   const refresh = () => {
     setEditing(null);
     void qc.invalidateQueries({ queryKey: ["cards"] });
+    void qc.invalidateQueries({ queryKey: ["deck", deck] });
     void qc.invalidateQueries({ queryKey: ["decks"] });
   };
   const save = useMutation({
@@ -53,17 +53,8 @@ export function CardsPage() {
   });
 
   return (
-    <section>
-      <h1>Cards</h1>
+    <>
       <div className="filters">
-        <select aria-label="Deck" value={deck} onChange={(e) => setFilter("deck", e.target.value)}>
-          <option value="">All decks</option>
-          {decks.data?.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.name}
-            </option>
-          ))}
-        </select>
         <select aria-label="Status" value={status} onChange={(e) => setFilter("status", e.target.value)}>
           <option value="">Not archived</option>
           <option value="active">Active</option>
@@ -86,7 +77,7 @@ export function CardsPage() {
         >
           <input name="q" type="search" placeholder="Search text" defaultValue={q} aria-label="Search" />
         </form>
-        <button type="button" disabled={!deck} title={deck ? "" : "Pick a deck first"} onClick={() => setEditing("new")}>
+        <button type="button" onClick={() => setEditing("new")}>
           New card
         </button>
       </div>
@@ -173,6 +164,6 @@ export function CardsPage() {
           </div>
         </>
       )}
-    </section>
+    </>
   );
 }

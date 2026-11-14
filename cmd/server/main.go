@@ -97,7 +97,7 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		deck.NewHandler(deckStore),
 		card.NewHandler(card.NewPGStore(pool)),
 		generation.NewHandler(genService),
-		review.NewHandler(review.NewService(pool, settingsStore, time.Now)),
+		review.NewHandler(review.NewService(pool, settingsStore, llmClient, time.Now)),
 		export.NewHandler(pool),
 		moduleFunc(func(mux *http.ServeMux) { sourceHandler.Register(mux, token.RequireToken(tokenStore)) }),
 	}
@@ -138,19 +138,19 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 	return nil
 }
 
-// newLLMClient picks the card generation provider from the configuration.
+// newLLMClient picks the LLM provider (card generation and answer grading) from the configuration.
 //
 // @param cfg server configuration.
 // @param st settings store; its llm_model overrides OPENAI_MODEL per call.
 // @param log logger for the startup decision.
 // @returns a ready client (Unconfigured when OpenAI has no key, so the rest of the app works).
-func newLLMClient(cfg config.Config, st settings.Store, log *slog.Logger) llm.Client {
+func newLLMClient(cfg config.Config, st settings.Store, log *slog.Logger) llm.Provider {
 	if cfg.LLMProvider == "fake" {
 		log.Warn("using the fake LLM provider: generated cards are placeholders")
 		return llm.Fake{}
 	}
 	if cfg.OpenAIAPIKey == "" {
-		log.Warn("OPENAI_API_KEY is not set: card generation is disabled")
+		log.Warn("OPENAI_API_KEY is not set: card generation and challenge grading are disabled")
 		return llm.Unconfigured{}
 	}
 	model := func() string {

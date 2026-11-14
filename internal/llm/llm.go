@@ -27,6 +27,8 @@ type CardDraft struct {
 	Variations []string `json:"variations"`
 	// Tags are short topic tags.
 	Tags []string `json:"tags"`
+	// Rubric lists the key points a challenge answer must cover (empty for other types).
+	Rubric []string `json:"rubric"`
 }
 
 // Request asks for cards from one chunk of a note.
@@ -65,11 +67,29 @@ type Client interface {
 	Generate(ctx context.Context, req Request) (Result, error)
 }
 
-// Unconfigured is a Client that always fails with ErrNotConfigured, used when no
+// Grader grades a written answer to a challenge card. Implementations must be
+// safe for concurrent use.
+type Grader interface {
+	// Grade judges req.Answer against the rubric. Errors are wrapped with provider context.
+	Grade(ctx context.Context, req GradeRequest) (GradeResult, error)
+}
+
+// Provider is an LLM backend that both generates cards and grades answers.
+type Provider interface {
+	Client
+	Grader
+}
+
+// Unconfigured is a Provider that always fails with ErrNotConfigured, used when no
 // provider is set so the rest of the app still works.
 type Unconfigured struct{}
 
 // Generate implements Client.
 func (Unconfigured) Generate(context.Context, Request) (Result, error) {
 	return Result{}, ErrNotConfigured
+}
+
+// Grade implements Grader.
+func (Unconfigured) Grade(context.Context, GradeRequest) (GradeResult, error) {
+	return GradeResult{}, ErrNotConfigured
 }

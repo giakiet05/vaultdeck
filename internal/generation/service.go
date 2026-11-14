@@ -395,13 +395,8 @@ func (s *Service) generateNote(ctx context.Context, deckID string, n pendingNote
 //
 // @returns the number of rows inserted.
 func insertDraft(ctx context.Context, tx pgx.Tx, deckID, noteID string, d llm.CardDraft) (int, error) {
-	data := card.Data{Options: d.Options, Variations: d.Variations}
-	if d.Type == settings.CardMCQ {
-		idx := d.AnswerIndex
-		data.AnswerIndex = &idx
-	}
 	if d.Type != settings.CardReversed {
-		return 1, insertCard(ctx, tx, deckID, noteID, nil, d.Type, d.Front, d.Back, data, d.Tags)
+		return 1, insertCard(ctx, tx, deckID, noteID, nil, d.Type, d.Front, d.Back, draftData(d), d.Tags)
 	}
 	var pair string
 	if err := tx.QueryRow(ctx, `SELECT gen_random_uuid()`).Scan(&pair); err != nil {
@@ -486,11 +481,7 @@ func (s *Service) RegenerateCard(ctx context.Context, cardID string) error {
 		return ErrNoCandidate
 	}
 	d := ok[0]
-	data := card.Data{Options: d.Options, Variations: d.Variations}
-	if d.Type == settings.CardMCQ {
-		idx := d.AnswerIndex
-		data.AnswerIndex = &idx
-	}
+	data := draftData(d)
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		if pairID != nil {
 			// Rewrite both halves of a reversed pair, keeping their direction.

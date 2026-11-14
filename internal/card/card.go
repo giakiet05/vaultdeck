@@ -40,7 +40,16 @@ type Data struct {
 	Variations []string `json:"variations,omitempty"`
 	// Reversed is true for the back->front half of a reversed pair.
 	Reversed bool `json:"reversed,omitempty"`
+	// Rubric lists the key points a challenge answer must cover (challenge only).
+	Rubric []string `json:"rubric,omitempty"`
 }
+
+// Rubric limits for challenge cards.
+const (
+	MinRubricPoints = 2
+	MaxRubricPoints = 6
+	MaxRubricLen    = 500
+)
 
 // Schedule is the FSRS state of a card.
 type Schedule struct {
@@ -94,13 +103,16 @@ func (in *Input) Normalize() error {
 	}
 	switch {
 	case !in.Type.Valid():
-		return fmt.Errorf("type must be one of basic, cloze, mcq, reversed")
+		return fmt.Errorf("type must be one of basic, cloze, mcq, reversed, challenge")
 	case in.Front == "" || len(in.Front) > 4000:
 		return errors.New("front must be 1-4000 characters")
 	case len(in.Back) > 8000:
 		return errors.New("back must be at most 8000 characters")
 	case len(in.Tags) > 10:
 		return errors.New("at most 10 tags")
+	}
+	if in.Type != settings.CardChallenge {
+		in.Data.Rubric = nil
 	}
 	switch in.Type {
 	case settings.CardMCQ:
@@ -114,6 +126,25 @@ func (in *Input) Normalize() error {
 		if !strings.Contains(in.Front, "{{") || !strings.Contains(in.Front, "}}") {
 			return errors.New("cloze front needs at least one {{deletion}}")
 		}
+	case settings.CardChallenge:
+		if in.Back == "" {
+			return errors.New("challenge needs a reference answer")
+		}
+		rubric := make([]string, 0, len(in.Data.Rubric))
+		for _, p := range in.Data.Rubric {
+			if p = strings.TrimSpace(p); p != "" {
+				rubric = append(rubric, p)
+			}
+		}
+		if len(rubric) < MinRubricPoints || len(rubric) > MaxRubricPoints {
+			return fmt.Errorf("challenge needs %d-%d rubric points", MinRubricPoints, MaxRubricPoints)
+		}
+		for _, p := range rubric {
+			if len([]rune(p)) > MaxRubricLen {
+				return fmt.Errorf("rubric points must be at most %d characters", MaxRubricLen)
+			}
+		}
+		in.Data.Rubric = rubric
 	default:
 		if in.Back == "" {
 			return errors.New("back must not be empty")

@@ -21,7 +21,8 @@ Rules:
   - "cloze": front = a self-contained sentence with one or more deletions written as {{hidden text}}; back = optional extra context (may be empty).
   - "mcq": front = question, options = 3-5 plausible choices, answer_index = index of the single correct option, back = one-line explanation.
   - "reversed": front = a term or concept name, back = its definition; it will be asked both ways, so both sides must make sense as prompts.
-- For fields that do not apply to a type use: options = [], answer_index = -1, back = "" (cloze only), variations = [].
+  - "challenge": an open question the learner answers in writing, in a few sentences. Make them think: explain why/how something works, apply a concept to a concrete scenario, compare options and their trade-offs, or predict/diagnose what goes wrong. front = the question (self-contained, with any scenario details needed); back = a model answer of 3-6 sentences; rubric = 2-5 short, independently checkable key points a good answer must contain, each a single idea taken from the note.
+- For fields that do not apply to a type use: options = [], answer_index = -1, back = "" (cloze only), variations = [], rubric = [] (every type except challenge).
 - Keep the user's requested language for every field.
 - Markdown is allowed in front/back (inline code, lists). Do not wrap the whole answer in code fences unless it is code.`
 
@@ -55,6 +56,9 @@ func BuildUserPrompt(req Request) string {
 		b.WriteString("Answers may be a few sentences when the idea needs it.\n")
 	} else {
 		b.WriteString("Keep answers short: ideally one line, at most two.\n")
+	}
+	if o.CardTypes[settings.CardChallenge] > 0 {
+		b.WriteString("Challenge questions must not be answerable with a single term; prefer the note's mechanisms, trade-offs and pitfalls.\n")
 	}
 	if o.Variation {
 		b.WriteString("For each basic and mcq card add 2 alternative phrasings of the front in variations.\n")
@@ -136,8 +140,9 @@ func ResponseSchema() map[string]any {
 			"answer_index": map[string]any{"type": "integer"},
 			"variations":   strArr,
 			"tags":         strArr,
+			"rubric":       strArr,
 		},
-		"required":             []string{"type", "front", "back", "options", "answer_index", "variations", "tags"},
+		"required":             []string{"type", "front", "back", "options", "answer_index", "variations", "tags", "rubric"},
 		"additionalProperties": false,
 	}
 	return map[string]any{

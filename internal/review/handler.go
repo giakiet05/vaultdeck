@@ -3,8 +3,10 @@ package review
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/httpx"
 )
 
@@ -22,6 +24,7 @@ func NewHandler(svc *Service) *Handler { return &Handler{svc: svc} }
 func (h *Handler) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/review/next", h.next)
 	mux.HandleFunc("POST /api/review/{id}", h.rate)
+	mux.HandleFunc("POST /api/review/{id}/grade", h.grade)
 	mux.HandleFunc("GET /api/stats", h.stats)
 }
 
@@ -34,6 +37,13 @@ func mapError(err error) error {
 		return httpx.NotFound("deck_not_found", "deck not found")
 	case errors.Is(err, ErrNotReviewable):
 		return httpx.Conflict("not_reviewable", "only active cards can be reviewed")
+	case errors.Is(err, ErrNotChallenge):
+		return httpx.Conflict("not_challenge", "only challenge cards can be graded")
+	case errors.Is(err, llm.ErrNotConfigured):
+		return httpx.Unprocessable("llm_not_configured", "grading needs an LLM provider: set OPENAI_API_KEY")
+	case errors.Is(err, ErrGradingFailed):
+		return &httpx.Error{Status: http.StatusBadGateway, Code: "grading_failed",
+			Message: "the LLM could not grade this answer, try again", Err: err}
 	default:
 		return err
 	}
@@ -55,7 +65,12 @@ func (h *Handler) next(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, r, err)
 		return
 	}
-	n, err := h.svc.Next(r.Context(), deckID)
+	mode := r.URL.Query().Get("mode")
+	if !ValidMode(mode) {
+		httpx.WriteError(w, r, httpx.BadRequest("invalid_query", "mode must be all, quick or deep"))
+		return
+	}
+	n, err := h.svc.Next(r.Context(), deckID, mode)
 	if err != nil {
 		httpx.WriteError(w, r, mapError(err))
 		return
@@ -87,6 +102,36 @@ func (h *Handler) rate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, r, http.StatusOK, sched)
+}
+
+// maxAnswerLen caps a graded answer, keeping LLM cost bounded.
+const maxAnswerLen = 4000
+
+// grade judges a written answer to a challenge card.
+func (h *Handler) grade(w http.ResponseWriter, r *http.Request) {
+	id, err := httpx.PathUUID(r, "id")
+	if err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	var req struct {
+		Answer string `json:"answer"`
+	}
+	if err := httpx.DecodeJSON(w, r, &req, 0); err != nil {
+		httpx.WriteError(w, r, err)
+		return
+	}
+	req.Answer = strings.TrimSpace(req.Answer)
+	if req.Answer == "" || len([]rune(req.Answer)) > maxAnswerLen {
+		httpx.WriteError(w, r, httpx.BadRequest("invalid_answer", "answer must be 1-4000 characters"))
+		return
+	}
+	g, err := h.svc.Grade(r.Context(), id, req.Answer)
+	if err != nil {
+		httpx.WriteError(w, r, mapError(err))
+		return
+	}
+	httpx.WriteJSON(w, r, http.StatusOK, g)
 }
 
 // stats returns review statistics.

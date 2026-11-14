@@ -5,13 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand/v2"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
 )
 
@@ -19,7 +22,40 @@ import (
 var (
 	ErrNotReviewable = errors.New("card is not active")
 	ErrDeckNotFound  = errors.New("deck not found")
+	ErrNotChallenge  = errors.New("only challenge cards can be graded")
+	// ErrGradingFailed wraps provider failures (network, HTTP, malformed output).
+	ErrGradingFailed = errors.New("grading failed")
 )
+
+// Review session modes.
+const (
+	// ModeAll reviews every card type.
+	ModeAll = "all"
+	// ModeQuick reviews self-rated flashcards only (no LLM calls).
+	ModeQuick = "quick"
+	// ModeDeep reviews LLM-graded challenge cards only.
+	ModeDeep = "deep"
+)
+
+// ValidMode reports whether m is a review mode ("" means ModeAll).
+func ValidMode(m string) bool {
+	return m == "" || m == ModeAll || m == ModeQuick || m == ModeDeep
+}
+
+// modeFilter is the SQL condition on card type for a review mode.
+func modeFilter(mode string) string {
+	switch mode {
+	case ModeQuick:
+		return `c.type <> 'challenge'`
+	case ModeDeep:
+		return `c.type = 'challenge'`
+	default:
+		return `TRUE`
+	}
+}
+
+// gradeTimeout bounds one grading call (incl. retries) below the HTTP write timeout.
+const gradeTimeout = 50 * time.Second
 
 // learnAhead lets learning steps due within this window be shown now instead of
 // making the user wait a few minutes at the end of a session.
@@ -57,6 +93,7 @@ type Next struct {
 type Service struct {
 	pool     *pgxpool.Pool
 	settings settings.Store
+	grader   llm.Grader
 	now      func() time.Time
 	rand     func(n int) int
 }
@@ -65,9 +102,10 @@ type Service struct {
 //
 // @param pool database pool.
 // @param st global settings.
+// @param grader grades challenge answers (llm.Unconfigured when no provider is set).
 // @param now clock (time.Now in production).
-func NewService(pool *pgxpool.Pool, st settings.Store, now func() time.Time) *Service {
-	return &Service{pool: pool, settings: st, now: now, rand: rand.IntN}
+func NewService(pool *pgxpool.Pool, st settings.Store, grader llm.Grader, now func() time.Time) *Service {
+	return &Service{pool: pool, settings: st, grader: grader, now: now, rand: rand.IntN}
 }
 
 // limits returns the review limits for a deck, or the global ones when deckID is "".
@@ -102,7 +140,9 @@ const reviewable = `c.status IN ('active', 'stale')`
 //
 // @param ctx request context.
 // @param deckID deck filter, "" for all decks.
-func (s *Service) Next(ctx context.Context, deckID string) (Next, error) {
+// @param mode ModeAll (or ""), ModeQuick or ModeDeep; daily limits are shared by all modes.
+func (s *Service) Next(ctx context.Context, deckID, mode string) (Next, error) {
+	inQueue := reviewable + ` AND ` + modeFilter(mode)
 	st, err := s.settings.Get(ctx)
 	if err != nil {
 		return Next{}, err
@@ -130,7 +170,7 @@ func (s *Service) Next(ctx context.Context, deckID string) (Next, error) {
 		       count(*) FILTER (WHERE c.fsrs_state = 2 AND c.due <= $3),
 		       count(*) FILTER (WHERE c.fsrs_state = 0),
 		       min(c.due) FILTER (WHERE c.fsrs_state IN (1, 3) AND c.due > $2)
-		FROM cards c WHERE `+reviewable+` AND `+deckFilter, deckID, now.Add(learnAhead), now).
+		FROM cards c WHERE `+inQueue+` AND `+deckFilter, deckID, now.Add(learnAhead), now).
 		Scan(&rem.Learning, &rem.Review, &rem.New, &nextLearning); err != nil {
 		return Next{}, fmt.Errorf("failed to count queue: %w", err)
 	}
@@ -151,7 +191,7 @@ func (s *Service) Next(ctx context.Context, deckID string) (Next, error) {
 	default:
 		return Next{Remaining: rem, NextDueAt: nextLearning, Intervals: map[Rating]time.Time{}}, nil
 	}
-	c, err := card.ScanCard(s.pool.QueryRow(ctx, card.SelectCardSQL+` WHERE `+reviewable+` AND `+deckFilter+` AND `+order+` LIMIT 1`, args...))
+	c, err := card.ScanCard(s.pool.QueryRow(ctx, card.SelectCardSQL+` WHERE `+inQueue+` AND `+deckFilter+` AND `+order+` LIMIT 1`, args...))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Next{Remaining: rem, Intervals: map[Rating]time.Time{}}, nil
 	}
@@ -232,6 +272,136 @@ func (s *Service) Rate(ctx context.Context, cardID string, r Rating) (card.Sched
 		return nil
 	})
 	return next, err
+}
+
+// GradedPoint is one rubric point with the grader's verdict.
+type GradedPoint struct {
+	Point   string `json:"point"`
+	Verdict string `json:"verdict"`
+	Comment string `json:"comment"`
+}
+
+// Grade is the response of the grading endpoint.
+type Grade struct {
+	Points         []GradedPoint `json:"points"`
+	Misconceptions []string      `json:"misconceptions"`
+	Feedback       string        `json:"feedback"`
+	// SuggestedRating is derived from the verdicts by the server, not the model.
+	SuggestedRating Rating    `json:"suggested_rating"`
+	Usage           llm.Usage `json:"usage"`
+}
+
+// Grade judges a written answer to a challenge card. It does not change the
+// schedule: the user confirms a rating with Rate afterwards.
+//
+// @param ctx request context.
+// @param cardID challenge card.
+// @param answer the learner's answer (non-empty).
+// @returns card.ErrNotFound, ErrNotReviewable, ErrNotChallenge, llm.ErrNotConfigured
+// when no provider is set, or ErrGradingFailed wrapping the provider error.
+func (s *Service) Grade(ctx context.Context, cardID, answer string) (Grade, error) {
+	c, err := card.ScanCard(s.pool.QueryRow(ctx, card.SelectCardSQL+` WHERE c.id = $1`, cardID))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Grade{}, card.ErrNotFound
+	}
+	if err != nil {
+		return Grade{}, fmt.Errorf("failed to load card: %w", err)
+	}
+	if c.Status != card.StatusActive && c.Status != card.StatusStale {
+		return Grade{}, ErrNotReviewable
+	}
+	if c.Type != settings.CardChallenge {
+		return Grade{}, ErrNotChallenge
+	}
+
+	gctx, cancel := context.WithTimeout(ctx, gradeTimeout)
+	defer cancel()
+	res, err := s.grader.Grade(gctx, llm.GradeRequest{
+		Question: c.Front, ReferenceAnswer: c.Back, Rubric: c.Data.Rubric, Answer: answer,
+	})
+	if errors.Is(err, llm.ErrNotConfigured) {
+		return Grade{}, err
+	}
+	if err != nil {
+		return Grade{}, fmt.Errorf("%w: card %s: %w", ErrGradingFailed, cardID, err)
+	}
+	g := alignGrade(c.Data.Rubric, res)
+	slog.InfoContext(ctx, "challenge graded", "card_id", cardID, "suggested_rating", int(g.SuggestedRating),
+		"tokens_in", res.Usage.InputTokens, "tokens_out", res.Usage.OutputTokens)
+	return g, nil
+}
+
+// alignGrade maps the grader's verdicts onto the card's rubric (by index, ignoring
+// unknown or duplicate indexes; an unjudged point counts as missed) and derives
+// the suggested rating.
+//
+// @param rubric the card's rubric points.
+// @param res raw grader output.
+func alignGrade(rubric []string, res llm.GradeResult) Grade {
+	g := Grade{
+		Points:         make([]GradedPoint, len(rubric)),
+		Misconceptions: []string{},
+		Feedback:       strings.TrimSpace(res.Feedback),
+		Usage:          res.Usage,
+	}
+	for i, p := range rubric {
+		g.Points[i] = GradedPoint{Point: p, Verdict: llm.VerdictMissed, Comment: "Not judged by the grader."}
+	}
+	judged := make([]bool, len(rubric))
+	for _, v := range res.Points {
+		if v.Index < 0 || v.Index >= len(rubric) || judged[v.Index] {
+			continue
+		}
+		switch v.Verdict {
+		case llm.VerdictCovered, llm.VerdictPartial, llm.VerdictMissed:
+		default:
+			continue
+		}
+		judged[v.Index] = true
+		g.Points[v.Index].Verdict = v.Verdict
+		g.Points[v.Index].Comment = strings.TrimSpace(v.Comment)
+	}
+	for _, m := range res.Misconceptions {
+		if m = strings.TrimSpace(m); m != "" {
+			g.Misconceptions = append(g.Misconceptions, m)
+		}
+	}
+	g.SuggestedRating = suggestRating(g.Points, len(g.Misconceptions))
+	return g
+}
+
+// suggestRating turns verdicts into an FSRS rating. Coverage counts covered as 1
+// and partial as 0.5: below 40% is Again, below 75% Hard, otherwise Good. Any
+// misconception caps the rating at Hard. Easy is never suggested: it stretches
+// intervals a lot, so only the learner may choose it.
+//
+// @param points graded rubric points.
+// @param misconceptions number of misconceptions found.
+func suggestRating(points []GradedPoint, misconceptions int) Rating {
+	if len(points) == 0 {
+		return Again
+	}
+	var score float64
+	for _, p := range points {
+		switch p.Verdict {
+		case llm.VerdictCovered:
+			score++
+		case llm.VerdictPartial:
+			score += 0.5
+		}
+	}
+	coverage := score / float64(len(points))
+	r := Good
+	switch {
+	case coverage < 0.4:
+		r = Again
+	case coverage < 0.75:
+		r = Hard
+	}
+	if misconceptions > 0 && r > Hard {
+		r = Hard
+	}
+	return r
 }
 
 // DayCount is a number attached to a local date.

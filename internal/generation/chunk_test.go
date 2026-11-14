@@ -105,3 +105,33 @@ func TestValidate(t *testing.T) {
 		t.Fatalf("mcq: %+v", mcq)
 	}
 }
+
+func TestValidateChallenge(t *testing.T) {
+	opts := settings.Defaults().Generation
+	opts.CardTypes = map[settings.CardType]int{settings.CardBasic: 1, settings.CardChallenge: 1}
+	drafts := []llm.CardDraft{
+		{Type: "challenge", Front: "Why expand/contract?", Back: "Zero downtime.", Rubric: []string{" old and new schema coexist ", "", "backfill before contract"}},
+		{Type: "challenge", Front: "No rubric", Back: "x", Rubric: []string{"only one"}},
+		{Type: "challenge", Front: "No reference", Back: "", Rubric: []string{"a", "b"}},
+		{Type: "basic", Front: "Q", Back: "A", Rubric: []string{"leaked", "points"}},
+	}
+	got, rejected := Validate(drafts, opts, map[string]bool{})
+	if rejected != 2 || len(got) != 2 {
+		t.Fatalf("accepted=%d rejected=%d: %+v", len(got), rejected, got)
+	}
+	if !reflect.DeepEqual(got[0].Rubric, []string{"old and new schema coexist", "backfill before contract"}) {
+		t.Fatalf("rubric not cleaned: %q", got[0].Rubric)
+	}
+	if len(got[1].Rubric) != 0 {
+		t.Fatalf("basic card kept a rubric: %q", got[1].Rubric)
+	}
+	if d := draftData(got[0]); !reflect.DeepEqual(d.Rubric, got[0].Rubric) || d.AnswerIndex != nil {
+		t.Fatalf("draftData: %+v", d)
+	}
+
+	// A disabled type is rejected even when well-formed.
+	opts.CardTypes = map[settings.CardType]int{settings.CardBasic: 1}
+	if got, _ := Validate(drafts[:1], opts, map[string]bool{}); len(got) != 0 {
+		t.Fatalf("challenge accepted while disabled: %+v", got)
+	}
+}

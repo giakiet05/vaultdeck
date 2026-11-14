@@ -2,6 +2,7 @@ package review
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 
 	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/deck"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/dbtest"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
 )
@@ -84,7 +86,7 @@ func newReviewEnv(t *testing.T, n int) *reviewEnv {
 		}
 	}
 	e := &reviewEnv{t: t, pool: pool, deckID: d.ID, now: time.Now().UTC()}
-	e.svc = NewService(pool, settings.NewPGStore(pool), func() time.Time { return e.now })
+	e.svc = NewService(pool, settings.NewPGStore(pool), llm.Fake{}, func() time.Time { return e.now })
 	e.svc.rand = func(int) int { return 0 }
 	return e
 }
@@ -93,7 +95,7 @@ func TestQueueRespectsNewLimitAndLearningSteps(t *testing.T) {
 	e := newReviewEnv(t, 5)
 	ctx := context.Background()
 
-	n, err := e.svc.Next(ctx, e.deckID)
+	n, err := e.svc.Next(ctx, e.deckID, ModeAll)
 	if err != nil || n.Card == nil || n.Remaining.New != 2 || len(n.Intervals) != 4 {
 		t.Fatalf("first: %+v err=%v", n, err)
 	}
@@ -103,7 +105,7 @@ func TestQueueRespectsNewLimitAndLearningSteps(t *testing.T) {
 	if _, err := e.svc.Rate(ctx, first, Again); err != nil {
 		t.Fatal(err)
 	}
-	n, err = e.svc.Next(ctx, e.deckID)
+	n, err = e.svc.Next(ctx, e.deckID, ModeAll)
 	if err != nil || n.Card == nil || n.Card.ID != first || n.Remaining.Learning != 1 || n.Remaining.New != 1 {
 		t.Fatalf("learning card should come first: %+v err=%v", n, err)
 	}
@@ -112,21 +114,21 @@ func TestQueueRespectsNewLimitAndLearningSteps(t *testing.T) {
 	}
 
 	// Second new card, then the daily new limit (2) is reached.
-	n, err = e.svc.Next(ctx, e.deckID)
+	n, err = e.svc.Next(ctx, e.deckID, ModeAll)
 	if err != nil || n.Card == nil || n.Card.ID == first {
 		t.Fatalf("second new: %+v err=%v", n, err)
 	}
 	if _, err := e.svc.Rate(ctx, n.Card.ID, Easy); err != nil {
 		t.Fatal(err)
 	}
-	n, err = e.svc.Next(ctx, e.deckID)
+	n, err = e.svc.Next(ctx, e.deckID, ModeAll)
 	if err != nil || n.Card != nil || n.Remaining.New != 0 {
 		t.Fatalf("limit reached, queue should be empty: %+v err=%v", n, err)
 	}
 
 	// Days later the reviewed cards are due again.
 	e.now = e.now.Add(60 * 24 * time.Hour)
-	n, err = e.svc.Next(ctx, e.deckID)
+	n, err = e.svc.Next(ctx, e.deckID, ModeAll)
 	if err != nil || n.Card == nil || n.Card.Schedule.State != stateReview || n.Remaining.Review != 2 {
 		t.Fatalf("due reviews: %+v err=%v", n, err)
 	}
@@ -135,7 +137,7 @@ func TestQueueRespectsNewLimitAndLearningSteps(t *testing.T) {
 func TestRateRejectsDraftsAndLogs(t *testing.T) {
 	e := newReviewEnv(t, 1)
 	ctx := context.Background()
-	n, err := e.svc.Next(ctx, e.deckID)
+	n, err := e.svc.Next(ctx, e.deckID, ModeAll)
 	if err != nil || n.Card == nil {
 		t.Fatal(err)
 	}
@@ -170,8 +172,128 @@ func TestVariationsArePicked(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.svc.rand = func(int) int { return 1 }
-	n, err := e.svc.Next(ctx, e.deckID)
+	n, err := e.svc.Next(ctx, e.deckID, ModeAll)
 	if err != nil || n.Front != "Alt Q" {
 		t.Fatalf("front = %q err=%v", n.Front, err)
+	}
+}
+
+func TestSuggestRating(t *testing.T) {
+	pts := func(v ...string) []GradedPoint {
+		out := make([]GradedPoint, len(v))
+		for i, x := range v {
+			out[i] = GradedPoint{Verdict: x}
+		}
+		return out
+	}
+	const c, p, m = llm.VerdictCovered, llm.VerdictPartial, llm.VerdictMissed
+	tests := []struct {
+		name           string
+		points         []GradedPoint
+		misconceptions int
+		want           Rating
+	}{
+		{"all covered", pts(c, c, c, c), 0, Good},
+		{"3 of 4", pts(c, c, c, m), 0, Good},
+		{"half", pts(c, c, m, m), 0, Hard},
+		{"partials count half", pts(c, p, p, m), 0, Hard},
+		{"one of four", pts(c, m, m, m), 0, Again},
+		{"nothing", pts(m, m, m), 0, Again},
+		{"misconception caps at hard", pts(c, c, c, c), 1, Hard},
+		{"misconception keeps again", pts(m, m, m), 2, Again},
+		{"no rubric", nil, 0, Again},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := suggestRating(tc.points, tc.misconceptions); got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAlignGrade(t *testing.T) {
+	g := alignGrade([]string{"a", "b", "c"}, llm.GradeResult{
+		Points: []llm.PointVerdict{
+			{Index: 0, Verdict: llm.VerdictCovered, Comment: " good "},
+			{Index: 0, Verdict: llm.VerdictMissed, Comment: "duplicate is ignored"},
+			{Index: 1, Verdict: "excellent", Comment: "unknown verdict is ignored"},
+			{Index: 7, Verdict: llm.VerdictCovered, Comment: "out of range is ignored"},
+		},
+		Misconceptions: []string{" wrong claim ", "  "},
+		Feedback:       " Close. ",
+	})
+	if g.Points[0].Verdict != llm.VerdictCovered || g.Points[0].Comment != "good" || g.Points[0].Point != "a" {
+		t.Fatalf("point 0: %+v", g.Points[0])
+	}
+	if g.Points[1].Verdict != llm.VerdictMissed || g.Points[2].Verdict != llm.VerdictMissed {
+		t.Fatalf("unjudged points must count as missed: %+v", g.Points)
+	}
+	if len(g.Misconceptions) != 1 || g.Misconceptions[0] != "wrong claim" || g.Feedback != "Close." {
+		t.Fatalf("cleanup: %+v", g)
+	}
+	if g.SuggestedRating != Again {
+		t.Fatalf("1 of 3 covered with a misconception should be Again, got %d", g.SuggestedRating)
+	}
+}
+
+// failingGrader always fails like an unreachable provider.
+type failingGrader struct{}
+
+// Grade implements llm.Grader.
+func (failingGrader) Grade(context.Context, llm.GradeRequest) (llm.GradeResult, error) {
+	return llm.GradeResult{}, errors.New("connection refused")
+}
+
+func TestChallengeModesAndGrading(t *testing.T) {
+	e := newReviewEnv(t, 1) // one basic card
+	ctx := context.Background()
+	ch, err := card.NewPGStore(e.pool).Create(ctx, e.deckID, card.Input{
+		Type: "challenge", Front: "Why use expand/contract migrations?", Back: "Old and new code keep working.",
+		Data: card.Data{Rubric: []string{"old and new schema coexist", "backfill existing rows"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	quick, err := e.svc.Next(ctx, e.deckID, ModeQuick)
+	if err != nil || quick.Card == nil || quick.Card.Type != "basic" || quick.Remaining.New != 1 {
+		t.Fatalf("quick mode must only serve flashcards: %+v err=%v", quick, err)
+	}
+	deep, err := e.svc.Next(ctx, e.deckID, ModeDeep)
+	if err != nil || deep.Card == nil || deep.Card.ID != ch.ID || deep.Remaining.New != 1 {
+		t.Fatalf("deep mode must only serve challenges: %+v err=%v", deep, err)
+	}
+	if all, err := e.svc.Next(ctx, e.deckID, ModeAll); err != nil || all.Remaining.New != 2 {
+		t.Fatalf("all mode must count both: %+v err=%v", all, err)
+	}
+
+	g, err := e.svc.Grade(ctx, ch.ID, "The old and new schema coexist, then we backfill existing rows.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(g.Points) != 2 || g.Points[0].Point != "old and new schema coexist" || g.SuggestedRating != Good {
+		t.Fatalf("grade: %+v", g)
+	}
+	weak, err := e.svc.Grade(ctx, ch.ID, "No idea, something about databases.")
+	if err != nil || weak.SuggestedRating != Again {
+		t.Fatalf("weak answer: %+v err=%v", weak, err)
+	}
+
+	// Grading never touches the schedule; Rate still does.
+	if c, err := card.NewPGStore(e.pool).Get(ctx, ch.ID); err != nil || c.Schedule.Reps != 0 {
+		t.Fatalf("grade changed the schedule: %+v err=%v", c.Schedule, err)
+	}
+
+	if _, err := e.svc.Grade(ctx, quick.Card.ID, "anything"); !errors.Is(err, ErrNotChallenge) {
+		t.Fatalf("grading a basic card: err=%v", err)
+	}
+	e.svc.grader = llm.Unconfigured{}
+	if _, err := e.svc.Grade(ctx, ch.ID, "x"); !errors.Is(err, llm.ErrNotConfigured) {
+		t.Fatalf("unconfigured: err=%v", err)
+	}
+	e.svc.grader = failingGrader{}
+	if _, err := e.svc.Grade(ctx, ch.ID, "x"); !errors.Is(err, ErrGradingFailed) {
+		t.Fatalf("provider failure: err=%v", err)
 	}
 }

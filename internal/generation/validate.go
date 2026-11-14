@@ -4,6 +4,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
 )
@@ -76,13 +77,37 @@ func validDraft(d *llm.CardDraft, opts settings.GenerationOptions) bool {
 			return false
 		}
 		d.Options, d.AnswerIndex = []string{}, -1
+	case settings.CardChallenge:
+		cleaned := cleanList(d.Rubric, card.MaxRubricLen)
+		if d.Back == "" || len(cleaned) < card.MinRubricPoints || len(cleaned) > card.MaxRubricPoints {
+			return false
+		}
+		d.Rubric = cleaned
+		d.Options, d.AnswerIndex = []string{}, -1
+		return true
 	default:
 		if d.Back == "" {
 			return false
 		}
 		d.Options, d.AnswerIndex = []string{}, -1
 	}
+	d.Rubric = []string{}
 	return true
+}
+
+// draftData builds the stored type-specific fields of an accepted draft.
+//
+// @param d a draft that passed Validate.
+func draftData(d llm.CardDraft) card.Data {
+	data := card.Data{Options: d.Options, Variations: d.Variations}
+	switch d.Type {
+	case settings.CardMCQ:
+		idx := d.AnswerIndex
+		data.AnswerIndex = &idx
+	case settings.CardChallenge:
+		data.Rubric = d.Rubric
+	}
+	return data
 }
 
 // cleanList trims entries, drops empty or oversized ones.

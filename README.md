@@ -47,6 +47,12 @@ Using the same vault on several devices? Copy the plugin's **Vault key** to ever
 
 Add `ofs: false` to a note's frontmatter to exclude it from generation.
 
+### Challenge cards (written answers graded by the LLM)
+
+Flashcards are good for terms and facts. For mechanisms and trade-offs, enable the **Challenge** type in a deck's options (Settings tab → card types) and Sync. Challenges are open questions (explain, apply to a scenario, compare, predict what breaks) with a reference answer and 2-6 key points you can edit in Drafts.
+
+In **Review**, type your answer and press **Check answer** (`Ctrl+Enter`). The LLM marks each key point covered / partial / missed, lists anything wrong, and the server suggests a rating, which you can override. **I don't know** shows the answer without an LLM call. Modes: **All**, **Quick** (flashcards only, no LLM, good on the phone) and **Deep** (challenges only). Each graded answer costs one LLM call; token usage is shown under the result. See [ADR 0006](docs/adr/0006-llm-graded-challenge-cards.md).
+
 ## Develop
 
 ```sh

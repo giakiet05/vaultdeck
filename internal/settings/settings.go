@@ -17,10 +17,13 @@ const (
 	CardCloze    CardType = "cloze"
 	CardMCQ      CardType = "mcq"
 	CardReversed CardType = "reversed"
+	// CardChallenge is an open prompt answered in writing and graded by the LLM
+	// against a rubric (ADR 0006).
+	CardChallenge CardType = "challenge"
 )
 
 // AllCardTypes lists every valid CardType.
-var AllCardTypes = []CardType{CardBasic, CardCloze, CardMCQ, CardReversed}
+var AllCardTypes = []CardType{CardBasic, CardCloze, CardMCQ, CardReversed, CardChallenge}
 
 // Valid reports whether t is a supported card type.
 func (t CardType) Valid() bool {
@@ -88,7 +91,8 @@ type Settings struct {
 func Defaults() Settings {
 	return Settings{
 		Generation: GenerationOptions{
-			CardTypes:       map[CardType]int{CardBasic: 50, CardCloze: 30, CardMCQ: 10, CardReversed: 10},
+			// Challenge starts disabled so existing behavior is unchanged until the user opts in.
+			CardTypes:       map[CardType]int{CardBasic: 50, CardCloze: 30, CardMCQ: 10, CardReversed: 10, CardChallenge: 0},
 			Difficulty:      "understanding",
 			Density:         "medium",
 			MaxCardsPerNote: 15,

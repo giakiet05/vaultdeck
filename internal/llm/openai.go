@@ -98,87 +98,118 @@ func (e *apiError) retryable() bool {
 	return e.status == http.StatusTooManyRequests || e.status >= 500
 }
 
-// Generate implements Client. 429/5xx and network errors are retried with
-// exponential backoff (2s, 4s, 8s) unless ctx ends first.
+// Generate implements Client.
 func (c *OpenAI) Generate(ctx context.Context, req Request) (Result, error) {
+	var out struct {
+		Cards []CardDraft `json:"cards"`
+	}
+	usage, err := c.complete(ctx, SystemPrompt, BuildUserPrompt(req), "flashcards", ResponseSchema(), &out)
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{Cards: out.Cards, Usage: usage}, nil
+}
+
+// Grade implements Grader.
+func (c *OpenAI) Grade(ctx context.Context, req GradeRequest) (GradeResult, error) {
+	var out GradeResult
+	usage, err := c.complete(ctx, GradeSystemPrompt, BuildGradePrompt(req), "grade", GradeSchema(), &out)
+	if err != nil {
+		return GradeResult{}, err
+	}
+	out.Usage = usage
+	return out, nil
+}
+
+// complete sends a structured-output chat request and decodes the message into out.
+// 429/5xx, network errors and malformed output are retried with exponential
+// backoff (2s, 4s, 8s) unless ctx ends first. No sampling params are sent: some
+// models reject them.
+//
+// @param system system prompt.
+// @param user user message.
+// @param schemaName name of the JSON schema.
+// @param schema strict JSON schema the output must follow.
+// @param out pointer the JSON content is decoded into.
+// @returns token usage of the successful call.
+func (c *OpenAI) complete(ctx context.Context, system, user, schemaName string, schema map[string]any, out any) (Usage, error) {
 	body, err := json.Marshal(chatRequest{
 		Model: c.model(),
 		Messages: []chatMessage{
-			{Role: "system", Content: SystemPrompt},
-			{Role: "user", Content: BuildUserPrompt(req)},
+			{Role: "system", Content: system},
+			{Role: "user", Content: user},
 		},
 		ResponseFormat: responseFormat{Type: "json_schema", JSONSchema: jsonSchema{
-			Name: "flashcards", Strict: true, Schema: ResponseSchema(),
+			Name: schemaName, Strict: true, Schema: schema,
 		}},
 	})
 	if err != nil {
-		return Result{}, fmt.Errorf("openai: failed to encode request: %w", err)
+		return Usage{}, fmt.Errorf("openai: failed to encode request: %w", err)
 	}
 
 	delay := c.backoff
 	for attempt := 0; ; attempt++ {
-		res, err := c.once(ctx, body)
+		content, usage, finish, err := c.once(ctx, body)
 		if err == nil {
-			return res, nil
+			if derr := json.Unmarshal([]byte(content), out); derr != nil {
+				err = fmt.Errorf("openai: model output is not valid %s JSON (finish_reason=%s): %w", schemaName, finish, derr)
+			} else {
+				return usage, nil
+			}
 		}
 		var apiErr *apiError
 		retry := ctx.Err() == nil && (!errors.As(err, &apiErr) || apiErr.retryable())
 		if !retry || attempt >= c.maxRetries {
-			return Result{}, err
+			return Usage{}, err
 		}
-		slog.WarnContext(ctx, "openai request failed, retrying", "attempt", attempt+1, "delay", delay.String(), "error", err)
+		slog.WarnContext(ctx, "openai request failed, retrying", "schema", schemaName, "attempt", attempt+1, "delay", delay.String(), "error", err)
 		select {
 		case <-ctx.Done():
-			return Result{}, fmt.Errorf("openai: %w", ctx.Err())
+			return Usage{}, fmt.Errorf("openai: %w", ctx.Err())
 		case <-time.After(delay):
 		}
 		delay *= 2
 	}
 }
 
-// once performs a single HTTP call and decodes the cards.
-func (c *OpenAI) once(ctx context.Context, body []byte) (Result, error) {
+// once performs a single HTTP call and returns the message content.
+func (c *OpenAI) once(ctx context.Context, body []byte) (string, Usage, string, error) {
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/chat/completions", bytes.NewReader(body))
 	if err != nil {
-		return Result{}, fmt.Errorf("openai: failed to build request: %w", err)
+		return "", Usage{}, "", fmt.Errorf("openai: failed to build request: %w", err)
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
 	httpReq.Header.Set("Content-Type", "application/json")
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return Result{}, fmt.Errorf("openai: request failed: %w", err)
+		return "", Usage{}, "", fmt.Errorf("openai: request failed: %w", err)
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
 	if err != nil {
-		return Result{}, fmt.Errorf("openai: failed to read response: %w", err)
+		return "", Usage{}, "", fmt.Errorf("openai: failed to read response: %w", err)
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return Result{}, &apiError{status: resp.StatusCode, body: truncate(string(raw), 500)}
+		return "", Usage{}, "", &apiError{status: resp.StatusCode, body: truncate(string(raw), 500)}
 	}
 
 	var cr chatResponse
 	if err := json.Unmarshal(raw, &cr); err != nil {
-		return Result{}, fmt.Errorf("openai: invalid response JSON: %w", err)
+		return "", Usage{}, "", fmt.Errorf("openai: invalid response JSON: %w", err)
 	}
 	if len(cr.Choices) == 0 {
-		return Result{}, errors.New("openai: response has no choices")
+		return "", Usage{}, "", errors.New("openai: response has no choices")
 	}
 	msg := cr.Choices[0].Message
+	finish := cr.Choices[0].FinishReason
 	if msg.Refusal != nil && *msg.Refusal != "" {
-		return Result{}, fmt.Errorf("openai: model refused: %s", truncate(*msg.Refusal, 300))
+		return "", Usage{}, "", fmt.Errorf("openai: model refused: %s", truncate(*msg.Refusal, 300))
 	}
 	if msg.Content == nil {
-		return Result{}, fmt.Errorf("openai: empty message (finish_reason=%s)", cr.Choices[0].FinishReason)
+		return "", Usage{}, "", fmt.Errorf("openai: empty message (finish_reason=%s)", finish)
 	}
-	var out struct {
-		Cards []CardDraft `json:"cards"`
-	}
-	if err := json.Unmarshal([]byte(*msg.Content), &out); err != nil {
-		return Result{}, fmt.Errorf("openai: model output is not valid card JSON (finish_reason=%s): %w", cr.Choices[0].FinishReason, err)
-	}
-	return Result{Cards: out.Cards, Usage: Usage{InputTokens: cr.Usage.PromptTokens, OutputTokens: cr.Usage.CompletionTokens}}, nil
+	return *msg.Content, Usage{InputTokens: cr.Usage.PromptTokens, OutputTokens: cr.Usage.CompletionTokens}, finish, nil
 }
 
 // truncate shortens s to n bytes for error messages.

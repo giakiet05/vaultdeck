@@ -31,6 +31,8 @@ type Counts struct {
 	New     int `json:"new"`
 	DueNow  int `json:"due_now"`
 	Pending int `json:"pending_notes"` // notes that are new, changed or deleted since the last sync
+	// Mature counts reviewable cards whose interval is at least 21 days (review.MatureDays).
+	Mature int `json:"mature"`
 }
 
 // Deck is a deck with its overrides and counts.
@@ -99,7 +101,8 @@ SELECT d.id, d.name, d.description, d.options, d.needs_sync, d.created_at, d.upd
   (SELECT count(*) FROM cards c WHERE c.deck_id = d.id AND c.status = 'stale'),
   (SELECT count(*) FROM cards c WHERE c.deck_id = d.id AND c.status IN ('active','stale') AND c.fsrs_state = 0),
   (SELECT count(*) FROM cards c WHERE c.deck_id = d.id AND c.status IN ('active','stale') AND c.fsrs_state <> 0 AND c.due <= now()),
-  (SELECT count(*) FROM deck_notes dn WHERE dn.deck_id = d.id AND dn.status <> 'unchanged')
+  (SELECT count(*) FROM deck_notes dn WHERE dn.deck_id = d.id AND dn.status <> 'unchanged'),
+  (SELECT count(*) FROM cards c WHERE c.deck_id = d.id AND c.status IN ('active','stale') AND c.fsrs_state = 2 AND c.scheduled_days >= 21)
 FROM decks d`
 
 // scanDeck reads one row produced by selectDeck.
@@ -108,7 +111,7 @@ func scanDeck(row pgx.Row) (Deck, error) {
 	var opts []byte
 	c := &d.Counts
 	if err := row.Scan(&d.ID, &d.Name, &d.Description, &opts, &d.NeedsSync, &d.CreatedAt, &d.UpdatedAt,
-		&c.Notes, &c.Drafts, &c.Active, &c.Stale, &c.New, &c.DueNow, &c.Pending); err != nil {
+		&c.Notes, &c.Drafts, &c.Active, &c.Stale, &c.New, &c.DueNow, &c.Pending, &c.Mature); err != nil {
 		return Deck{}, err
 	}
 	if err := json.Unmarshal(opts, &d.Options); err != nil {

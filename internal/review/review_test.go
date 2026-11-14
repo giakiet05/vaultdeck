@@ -297,3 +297,98 @@ func TestChallengeModesAndGrading(t *testing.T) {
 		t.Fatalf("provider failure: err=%v", err)
 	}
 }
+
+func TestBestStreak(t *testing.T) {
+	h := []DayCount{
+		{Date: "2026-11-01"}, {Date: "2026-11-02"}, {Date: "2026-11-03"},
+		{Date: "2026-11-07"}, {Date: "2026-11-05"}, {Date: "2026-11-06"}, {Date: "2026-11-08"}, {Date: "2026-11-09"},
+	}
+	if got := bestStreak(h); got != 5 {
+		t.Fatalf("best streak = %d, want 5", got)
+	}
+	if got := bestStreak(nil); got != 0 {
+		t.Fatalf("empty best streak = %d", got)
+	}
+}
+
+func TestFillDays(t *testing.T) {
+	from := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	got := fillDays([]DayCount{{Date: "2026-12-01", Count: 4}, {Date: "2026-11-01", Count: 9}}, from, 3)
+	want := []DayCount{{Date: "2026-11-30"}, {Date: "2026-12-01", Count: 4}, {Date: "2026-12-02"}}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("day %d: got %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestStatsDashboardMetrics(t *testing.T) {
+	e := newReviewEnv(t, 3)
+	ctx := context.Background()
+	var ids []string
+	if err := e.pool.QueryRow(ctx, `SELECT array_agg(id::text ORDER BY front) FROM cards`).Scan(&ids); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Rate(ctx, ids[0], Easy); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.Rate(ctx, ids[1], Again); err != nil {
+		t.Fatal(err)
+	}
+
+	st, err := e.svc.Stats(ctx, e.deckID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(st.RatingsByDay) != ratingDays || len(st.Forecast) != forecastDays {
+		t.Fatalf("windows: %d ratings days, %d forecast days", len(st.RatingsByDay), len(st.Forecast))
+	}
+	last := st.RatingsByDay[ratingDays-1]
+	if last.Date != st.Today || last.Again != 1 || last.Easy != 1 || last.Good != 0 {
+		t.Fatalf("today's ratings: %+v (today %s)", last, st.Today)
+	}
+	if st.Forecast[0].Date != st.Today {
+		t.Fatalf("forecast starts %s, today %s", st.Forecast[0].Date, st.Today)
+	}
+	m := st.Maturity
+	if m.New != 1 || m.Learning != 1 || m.Young != 1 || m.Mature != 0 || m.MaturedWeek != 0 {
+		t.Fatalf("maturity: %+v", m)
+	}
+	// Both reviewed cards were seen moments ago, so each is almost surely recalled.
+	if st.MemoryBank != 2 {
+		t.Fatalf("memory bank = %d", st.MemoryBank)
+	}
+	// Limit is 2 new per day and 2 were reviewed; the Again card is due again within learn-ahead.
+	if st.RemainingToday.New != 0 || st.RemainingToday.Learning != 1 {
+		t.Fatalf("remaining today: %+v", st.RemainingToday)
+	}
+	if st.BestStreak != 1 || st.TargetRetention == 0 || len(st.RetentionWeekly) != 0 {
+		t.Fatalf("stats: %+v", st)
+	}
+
+	// Months later a successful review pushes the young card past MatureDays.
+	e.now = e.now.Add(60 * 24 * time.Hour)
+	if _, err := e.svc.Rate(ctx, ids[0], Good); err != nil {
+		t.Fatal(err)
+	}
+	st, err = e.svc.Stats(ctx, e.deckID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.Maturity.Mature != 1 || st.Maturity.MaturedWeek != 1 {
+		t.Fatalf("maturity after review: %+v", st.Maturity)
+	}
+	if len(st.RetentionWeekly) != 1 || st.RetentionWeekly[0].Reviews != 1 || st.RetentionWeekly[0].Rate != 1 {
+		t.Fatalf("weekly retention: %+v", st.RetentionWeekly)
+	}
+	d, err := deck.NewPGStore(e.pool).Get(ctx, e.deckID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Counts.Mature != 1 {
+		t.Fatalf("deck mature count = %d", d.Counts.Mature)
+	}
+}

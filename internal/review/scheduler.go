@@ -98,3 +98,11 @@ func (sc *Scheduler) Preview(s card.Schedule, now time.Time) map[Rating]time.Tim
 	}
 	return out
 }
+
+// Retrievability is the estimated probability of recalling the card at now (0 for new cards).
+//
+// @param s current schedule.
+// @param now evaluation time.
+func (sc *Scheduler) Retrievability(s card.Schedule, now time.Time) float64 {
+	return sc.f.GetRetrievability(toFSRS(s), now)
+}

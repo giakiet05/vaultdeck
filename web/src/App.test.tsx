@@ -165,6 +165,9 @@ describe("Drafts page", () => {
     expect(calls.some((c) => c.url === "/api/decks/d1/drafts/approve" && c.init?.method === "POST")).toBe(true);
     // Drafts are shown revealed, so the cloze answer is visible.
     expect(screen.getByText("goroutines")).toBeTruthy();
+    // The source note is shown as plain text, not a link.
+    const source = screen.getAllByText("Source note: go/ch.md")[0]!;
+    expect(source.closest("a")).toBeNull();
   });
 });
 
@@ -259,11 +262,179 @@ describe("Deck sources tab", () => {
     fireEvent.click(db);
     expect(db.getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("migrations.md").getAttribute("title")).toBe("4_Knowledge/DB/migrations.md");
+    // Note paths are plain text: obsidian:// links cannot be opened from the browser.
+    expect(screen.getByText("migrations.md").closest("a")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Other notes/ }));
     expect(screen.getByText("old/gone.md")).toBeTruthy();
 
     fireEvent.click(db);
     expect(screen.queryByText("migrations.md")).toBeNull();
+  });
+});
+
+describe("Challenge review", () => {
+  const challenge = () =>
+    makeCard({
+      id: "ch1",
+      type: "challenge",
+      front: "Why use expand/contract migrations?",
+      back: "Old and new code keep working during the rollout.",
+      data: { rubric: ["old and new schema coexist", "backfill before contract"] },
+    });
+  const nextChallenge = (): [number, unknown] => [
+    200,
+    {
+      card: challenge(),
+      front: "Why use expand/contract migrations?",
+      intervals: {},
+      remaining: { new: 1, review: 0, learning: 0 },
+      next_due_at: null,
+    },
+  ];
+
+  it("grades a written answer and pre-selects the suggested rating", async () => {
+    const calls = routeFetch({
+      "/api/health": healthy,
+      "/api/review/next": nextChallenge,
+      "/api/review/ch1/grade": () => [
+        200,
+        {
+          points: [
+            { point: "old and new schema coexist", verdict: "covered", comment: "Clear." },
+            { point: "backfill before contract", verdict: "missed", comment: "Backfill not mentioned." },
+          ],
+          misconceptions: ["Contract happens first"],
+          feedback: "Mention the backfill step.",
+          suggested_rating: 2,
+          usage: { input_tokens: 300, output_tokens: 80 },
+        },
+      ],
+      "/api/review/ch1": () => [200, {}],
+      "/api/stats": () => [200, {}],
+    });
+    renderAt("/review");
+
+    expect(await screen.findByText("Why use expand/contract migrations?")).toBeTruthy();
+    // Space must not reveal a challenge: it has to be answered first.
+    fireEvent.keyDown(window, { key: " " });
+    expect(screen.queryByText("Reference answer")).toBeNull();
+    expect(screen.getByText("Check answer").closest("button")?.disabled).toBe(true);
+
+    fireEvent.change(screen.getByLabelText("Your answer"), { target: { value: "Both schemas coexist for a while." } });
+    fireEvent.click(screen.getByText("Check answer"));
+
+    expect(await screen.findByText(/1\/2 key points covered/)).toBeTruthy();
+    expect(screen.getByText("Backfill not mentioned.", { exact: false })).toBeTruthy();
+    expect(screen.getByText("Contract happens first")).toBeTruthy();
+    expect(screen.getByText("Reference answer")).toBeTruthy();
+    const gradeCall = calls.find((c) => c.url === "/api/review/ch1/grade");
+    expect(JSON.parse(String(gradeCall?.init?.body))).toEqual({ answer: "Both schemas coexist for a while." });
+    expect(screen.getByText("Hard").closest("button")?.className).toContain("suggested");
+    expect(screen.getByText("Good").closest("button")?.className).not.toContain("suggested");
+
+    fireEvent.click(screen.getByText("Good"));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/review/ch1" && c.init?.method === "POST")).toBe(true));
+    const rateCall = calls.find((c) => c.url === "/api/review/ch1");
+    expect(JSON.parse(String(rateCall?.init?.body))).toEqual({ rating: 3 });
+  });
+
+  it("reveals the reference answer without an LLM call on I don't know", async () => {
+    const calls = routeFetch({ "/api/health": healthy, "/api/review/next": nextChallenge });
+    renderAt("/review");
+    fireEvent.click(await screen.findByText("I don't know"));
+    expect(screen.getByText("Old and new code keep working during the rollout.")).toBeTruthy();
+    expect(screen.getByText("backfill before contract")).toBeTruthy();
+    expect(screen.getByText("Again").closest("button")?.className).toContain("suggested");
+    expect(calls.some((c) => c.url.includes("/grade"))).toBe(false);
+  });
+
+  it("switches review mode through the URL", async () => {
+    const calls = routeFetch({
+      "/api/health": healthy,
+      "/api/review/next": () => [200, { card: null, front: "", intervals: {}, remaining: { new: 0, review: 0, learning: 0 }, next_due_at: null }],
+    });
+    renderAt("/review?deck=d1");
+    fireEvent.click(await screen.findByRole("button", { name: "Deep" }));
+    await waitFor(() => expect(calls.some((c) => c.url.includes("mode=deep") && c.url.includes("deck_id=d1"))).toBe(true));
+    expect(screen.getByRole("button", { name: "Deep" }).getAttribute("aria-pressed")).toBe("true");
+    expect(await screen.findByText(/No challenge cards are due/)).toBeTruthy();
+    expect(calls.some((c) => c.url.startsWith("/api/review/next") && c.url.includes("mode=all"))).toBe(false);
+  });
+});
+
+describe("Review experience", () => {
+  /** Serves one basic card, then an empty queue after it is rated. */
+  function oneCardSession() {
+    let rated = false;
+    return routeFetch({
+      "/api/health": healthy,
+      "/api/review/next": (): [number, unknown] =>
+        rated
+          ? [200, { card: null, front: "", intervals: {}, remaining: { new: 0, review: 0, learning: 0 }, next_due_at: null }]
+          : [
+              200,
+              {
+                card: makeCard({}),
+                front: "What blocks?",
+                intervals: { 1: new Date(Date.now() + 60_000).toISOString() },
+                remaining: { new: 1, review: 0, learning: 0 },
+                next_due_at: null,
+              },
+            ],
+      "/api/review/c1": () => {
+        rated = true;
+        return [200, {}];
+      },
+      "/api/stats": () => [200, { reviewed_today: 4 }],
+      "/api/decks": () => [200, [deck]],
+    });
+  }
+
+  it("shows card context, reveals on tap and ends with a session summary", async () => {
+    oneCardSession();
+    renderAt("/review");
+
+    expect(await screen.findByText("What blocks?")).toBeTruthy();
+    expect(screen.getByText("Basic")).toBeTruthy();
+    expect(await screen.findByText("Go")).toBeTruthy(); // deck name from /api/decks
+    expect(screen.getByText("New")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "Today: 4 of 5 reviewed" })).toBeTruthy();
+
+    fireEvent.click(screen.getByText("What blocks?"));
+    expect(await screen.findByText("The sender")).toBeTruthy();
+
+    fireEvent.click(screen.getByText("Again"));
+    expect(await screen.findByText(/All done — 1 card reviewed/)).toBeTruthy();
+    const summary = screen.getByLabelText("session summary");
+    expect(summary.textContent).toContain("0%recalled");
+    expect(summary.textContent).toContain("Again 1");
+    expect(screen.getByText("Continue with Deep")).toBeTruthy();
+  });
+
+  it("rates Good when the revealed card is swiped right", async () => {
+    const calls = oneCardSession();
+    renderAt("/review");
+    await screen.findByText("What blocks?");
+    fireEvent.keyDown(window, { key: " " });
+    await screen.findByText("The sender");
+
+    const stage = document.querySelector(".card-stage")!;
+    fireEvent.pointerDown(stage, { pointerType: "touch", pointerId: 1, clientX: 10, clientY: 100 });
+    fireEvent.pointerMove(stage, { pointerType: "touch", pointerId: 1, clientX: 90, clientY: 105 });
+    fireEvent.pointerUp(stage, { pointerType: "touch", pointerId: 1, clientX: 160, clientY: 110 });
+
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/review/c1")).toBe(true));
+    const rateCall = calls.find((c) => c.url === "/api/review/c1");
+    expect(JSON.parse(String(rateCall?.init?.body))).toEqual({ rating: 3 });
+  });
+
+  it("toggles focus mode and leaves it with Escape", async () => {
+    oneCardSession();
+    renderAt("/review");
+    fireEvent.click(await screen.findByRole("button", { name: "Focus" }));
+    expect(document.body.classList.contains("focus-mode")).toBe(true);
+    fireEvent.keyDown(window, { key: "Escape" });
+    await waitFor(() => expect(document.body.classList.contains("focus-mode")).toBe(false));
   });
 });

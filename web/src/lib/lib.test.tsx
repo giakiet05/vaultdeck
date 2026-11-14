@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { render } from "@testing-library/react";
-import { formatInterval, obsidianLink, parseCloze, timeAgo } from "./format";
+import { formatInterval, parseCloze, timeAgo } from "./format";
 import { Markdown } from "./markdown";
 import { toInput } from "../components/CardEditor";
+import { formatDuration } from "../components/ReviewWidgets";
+import { classifyGesture } from "./swipe";
 
 describe("formatInterval", () => {
   const now = new Date("2026-11-13T00:00:00Z");
@@ -39,12 +41,6 @@ describe("parseCloze", () => {
   });
 });
 
-describe("obsidianLink", () => {
-  it("encodes vault and path without .md", () => {
-    expect(obsidianLink("My Brain", "go/Kênh.md")).toBe("obsidian://open?vault=My%20Brain&file=go%2FK%C3%AAnh");
-  });
-});
-
 describe("Markdown", () => {
   it("renders code, lists and inline styles without HTML injection", () => {
     const { container } = render(
@@ -62,13 +58,40 @@ describe("Markdown", () => {
 
 describe("CardEditor.toInput", () => {
   it("builds MCQ data and tags", () => {
-    expect(toInput({ type: "mcq", front: "Q", back: "", options: "a\n\n b \n", answer: 1, tags: "go, , db" })).toEqual({
+    expect(toInput({ type: "mcq", front: "Q", back: "", options: "a\n\n b \n", answer: 1, rubric: "", tags: "go, , db" })).toEqual({
       type: "mcq",
       front: "Q",
       back: "",
       data: { options: ["a", "b"], answer_index: 1 },
       tags: ["go", "db"],
     });
-    expect(toInput({ type: "basic", front: "Q", back: "A", options: "x", answer: 0, tags: "" }).data).toEqual({});
+    expect(toInput({ type: "basic", front: "Q", back: "A", options: "x", answer: 0, rubric: "p", tags: "" }).data).toEqual({});
+  });
+
+  it("builds challenge rubric from lines", () => {
+    expect(
+      toInput({ type: "challenge", front: "Why?", back: "Because", options: "x", answer: 0, rubric: " old and new coexist \n\nbackfill\n", tags: "" })
+        .data,
+    ).toEqual({ rubric: ["old and new coexist", "backfill"] });
+  });
+});
+
+describe("classifyGesture", () => {
+  it("separates taps, horizontal swipes and scrolls", () => {
+    expect(classifyGesture(3, -4, 120)).toBe("tap");
+    expect(classifyGesture(3, 2, 900)).toBeNull(); // long press is not a tap
+    expect(classifyGesture(120, 20, 200)).toBe("right");
+    expect(classifyGesture(-95, 10, 200)).toBe("left");
+    expect(classifyGesture(60, 0, 200)).toBeNull(); // too short
+    expect(classifyGesture(100, 90, 200)).toBeNull(); // diagonal, likely a scroll
+    expect(classifyGesture(5, 300, 400)).toBeNull(); // vertical scroll
+  });
+});
+
+describe("formatDuration", () => {
+  it("formats m:ss", () => {
+    expect(formatDuration(0)).toBe("0:00");
+    expect(formatDuration(65_400)).toBe("1:05");
+    expect(formatDuration(-5)).toBe("0:00");
   });
 });

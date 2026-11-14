@@ -68,6 +68,7 @@ export function DeckCards() {
           <option value="cloze">Cloze</option>
           <option value="mcq">Multiple choice</option>
           <option value="reversed">Reversed</option>
+          <option value="challenge">Challenge</option>
         </select>
         <form
           onSubmit={(e) => {

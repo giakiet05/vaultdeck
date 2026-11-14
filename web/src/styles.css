@@ -475,16 +475,19 @@ kbd {
 
 /* Review */
 .review {
-  max-width: 40rem;
+  max-width: 42rem;
   margin: 0 auto;
 }
 
 .review-counts {
   display: flex;
-  justify-content: center;
-  gap: 1rem;
-  font-weight: 700;
-  margin-bottom: 1rem;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.review-counts strong {
+  font-size: 1rem;
 }
 
 .count-new {
@@ -553,10 +556,11 @@ kbd {
   opacity: 0.7;
 }
 
-.source-link {
-  display: inline-block;
-  margin-top: 1rem;
+.source-note {
+  margin: 1rem 0 0;
   font-size: 0.8rem;
+  color: var(--muted);
+  overflow-wrap: anywhere;
 }
 
 .reveal {
@@ -602,7 +606,10 @@ kbd {
 
 .review-done {
   text-align: center;
-  padding-top: 3rem;
+}
+
+.review-done h1 {
+  margin-top: 2.5rem;
 }
 
 .review-done .row {
@@ -776,10 +783,581 @@ kbd {
   border-bottom: none;
 }
 
-.note-list a {
+.note-list .note-path {
   overflow-wrap: anywhere;
 }
 
 .note-list-empty {
   margin: 0.4rem 0 0 1.5rem;
+}
+
+/* Review modes and challenge cards (ADR 0006) */
+.review-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+
+.mode-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.mode-switch button {
+  border: none;
+  border-radius: 0;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+.mode-switch button + button {
+  border-left: 1px solid var(--border);
+}
+
+.mode-switch button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+
+.challenge-answer {
+  margin-bottom: 1rem;
+}
+
+.challenge-answer textarea {
+  margin-top: 0.3rem;
+  resize: vertical;
+}
+
+.challenge-answer .row {
+  margin-top: 0.5rem;
+}
+
+.face-label {
+  margin: 0 0 0.4rem;
+  font-size: 0.8rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+.card-rubric {
+  border-top: 1px dashed var(--border);
+  margin-top: 1rem;
+  padding-top: 1rem;
+  font-size: 0.95rem;
+}
+
+.card-rubric ul {
+  margin: 0;
+  padding-left: 1.2rem;
+}
+
+.grade-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+}
+
+.grade-summary {
+  margin: 0 0 0.75rem;
+}
+
+.grade-points {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 0.5rem;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.grade-points li {
+  display: flex;
+  gap: 0.5rem;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+
+.grade-points .badge {
+  flex: none;
+  min-width: 4.6rem;
+  text-align: center;
+}
+
+.grade-misconceptions {
+  color: var(--danger);
+  margin-bottom: 0.5rem;
+}
+
+.grade-misconceptions ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.2rem;
+}
+
+.badge-covered {
+  border-color: var(--good);
+  color: var(--good);
+}
+
+.badge-partial {
+  border-color: var(--hard);
+  color: var(--hard);
+}
+
+.badge-missed {
+  border-color: var(--again);
+  color: var(--again);
+}
+
+.badge-challenge {
+  border-color: var(--easy);
+  color: var(--easy);
+}
+
+.suggested-hint {
+  margin: 0 0 0.4rem;
+}
+
+.rate.suggested {
+  outline: 3px solid var(--fg);
+  outline-offset: 2px;
+}
+
+.rate-suggested {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+/* Review: focus layout, motion and touch (Review v2) */
+.review-top-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.today-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ring-track {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 3.5;
+}
+
+.ring-fill {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.4s ease;
+}
+
+.ring-label {
+  position: absolute;
+  font-size: 0.62rem;
+  line-height: 1;
+  text-align: center;
+}
+
+.ring-label span {
+  color: var(--muted);
+}
+
+.focus-toggle {
+  padding: 0.3rem 0.6rem;
+}
+
+/* Focus mode hides the app bar so the card owns the screen. */
+body.focus-mode .topbar {
+  display: none;
+}
+
+body.focus-mode .app main {
+  padding-top: 0.75rem;
+}
+
+.card-stage {
+  position: relative;
+  animation: card-in 0.22s ease-out;
+  /* Let the browser keep vertical scrolling; horizontal moves become swipes. */
+  touch-action: pan-y;
+  will-change: transform;
+}
+
+.card-stage.tappable {
+  cursor: pointer;
+}
+
+.card-stage:not(.dragging) {
+  transition: transform 0.16s ease-out, opacity 0.16s ease-out;
+}
+
+.card-stage.leaving-left {
+  transform: translateX(-120%) rotate(-8deg);
+  opacity: 0;
+}
+
+.card-stage.leaving-right {
+  transform: translateX(120%) rotate(8deg);
+  opacity: 0;
+}
+
+.review .card-face {
+  display: flex;
+  flex-direction: column;
+  min-height: min(22rem, 48vh);
+  padding: 1.25rem 1.5rem 1.75rem;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.06);
+  border-top: 4px solid var(--accent);
+}
+
+.review .card-face.type-challenge {
+  border-top-color: var(--easy);
+}
+
+.review .card-face.type-cloze {
+  border-top-color: var(--good);
+}
+
+.review .card-face.type-mcq {
+  border-top-color: var(--hard);
+}
+
+.review .card-front {
+  font-size: 1.35rem;
+  line-height: 1.45;
+  font-weight: 500;
+  margin: auto 0;
+  padding: 1rem 0;
+}
+
+.review .card-face.is-revealed .card-front {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+.review .card-back,
+.review .card-rubric {
+  animation: reveal-in 0.25s ease-out;
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.75rem;
+  align-items: center;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.card-type {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent);
+}
+
+.card-type.type-challenge {
+  color: var(--easy);
+}
+
+.card-type.type-cloze {
+  color: var(--good);
+}
+
+.card-type.type-mcq {
+  color: var(--hard);
+}
+
+.card-deck {
+  overflow-wrap: anywhere;
+}
+
+.card-state {
+  margin-left: auto;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 0.5rem;
+}
+
+.card-state.state-0 {
+  color: var(--easy);
+  border-color: currentColor;
+}
+
+.card-state.state-1,
+.card-state.state-3 {
+  color: var(--again);
+  border-color: currentColor;
+}
+
+.tap-hint {
+  margin: 0.5rem 0 0;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.swipe-label {
+  position: absolute;
+  top: 1rem;
+  z-index: 1;
+  padding: 0.2rem 0.7rem;
+  border: 3px solid currentColor;
+  border-radius: 8px;
+  font-weight: 800;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.swipe-label.again {
+  right: 1rem;
+  color: var(--again);
+}
+
+.swipe-label.good {
+  left: 1rem;
+  color: var(--good);
+}
+
+.rating-bar {
+  margin-top: 1rem;
+}
+
+.rate {
+  min-height: 3.6rem;
+  border-radius: 12px;
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+
+.rate:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.rate:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.rate.pending {
+  animation: pulse 0.5s ease-in-out infinite alternate;
+}
+
+.reveal {
+  border-radius: 12px;
+  min-height: 3.4rem;
+}
+
+.swipe-hint {
+  display: none;
+  margin: 0 0 0.4rem;
+  text-align: center;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.session-summary {
+  max-width: 26rem;
+  margin: 1rem auto 1.5rem;
+  padding: 1.25rem;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  text-align: center;
+}
+
+.summary-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.5rem;
+}
+
+.summary-stats div {
+  display: flex;
+  flex-direction: column;
+}
+
+.summary-stats strong {
+  font-size: 1.6rem;
+}
+
+.summary-stats span {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.summary-bar {
+  display: flex;
+  height: 10px;
+  margin: 1rem 0 0.5rem;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--border);
+}
+
+.summary-bar .seg {
+  flex-basis: 0;
+}
+
+.seg.again {
+  background: var(--again);
+}
+
+.seg.hard {
+  background: var(--hard);
+}
+
+.seg.good {
+  background: var(--good);
+}
+
+.seg.easy {
+  background: var(--easy);
+}
+
+.summary-legend {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1rem;
+  font-size: 0.8rem;
+}
+
+.summary-legend .again {
+  color: var(--again);
+}
+
+.summary-legend .hard {
+  color: var(--hard);
+}
+
+.summary-legend .good {
+  color: var(--good);
+}
+
+.summary-legend .easy {
+  color: var(--easy);
+}
+
+.summary-actions {
+  justify-content: center;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.99);
+  }
+}
+
+@keyframes reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes pulse {
+  to {
+    filter: brightness(1.2);
+    transform: scale(0.97);
+  }
+}
+
+/* Phones: the rating bar sits in the thumb zone and swipe hints appear. */
+@media (pointer: coarse) {
+  .is-revealed .swipe-hint {
+    display: block;
+  }
+
+  .tap-hint {
+    display: block;
+  }
+}
+
+@media (pointer: fine) {
+  .tap-hint {
+    display: none;
+  }
+}
+
+@media (max-width: 600px) {
+  /* Fill the viewport so the rating bar lands at the bottom, in thumb reach. */
+  .review {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 8.5rem);
+  }
+
+  body.focus-mode .review {
+    min-height: calc(100dvh - 0.75rem);
+  }
+
+  body.focus-mode .app main {
+    padding-bottom: 0;
+  }
+
+  .review .rating-bar {
+    margin-top: auto;
+  }
+
+  .review .card-face {
+    padding: 1rem 1.1rem 1.4rem;
+    min-height: 40vh;
+  }
+
+  .review .card-front {
+    font-size: 1.2rem;
+  }
+
+  .rating-bar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 1rem -16px 0;
+    padding: 0.6rem 16px calc(0.6rem + env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--bg) 92%, transparent);
+    backdrop-filter: blur(6px);
+    border-top: 1px solid var(--border);
+  }
+
+  .rate {
+    min-height: 4rem;
+  }
+
+  .review-counts {
+    gap: 0.5rem;
+    font-size: 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card-stage,
+  .review .card-back,
+  .review .card-rubric,
+  .rate.pending {
+    animation: none;
+  }
+
+  .card-stage:not(.dragging),
+  .ring-fill,
+  .rate {
+    transition: none;
+  }
 }

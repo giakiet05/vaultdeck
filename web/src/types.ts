@@ -1,5 +1,5 @@
 /** Card kinds supported by the server. */
-export type CardType = "basic" | "cloze" | "mcq" | "reversed";
+export type CardType = "basic" | "cloze" | "mcq" | "reversed" | "challenge";
 
 /** Lifecycle status of a card. */
 export type CardStatus = "draft" | "active" | "stale" | "archived";
@@ -111,6 +111,8 @@ export interface CardData {
   answer_index?: number;
   variations?: string[];
   reversed?: boolean;
+  /** Key points a challenge answer must cover (challenge only). */
+  rubric?: string[];
 }
 
 /** A flashcard. */
@@ -159,6 +161,21 @@ export interface Job {
 
 /** Rating buttons: 1 Again, 2 Hard, 3 Good, 4 Easy. */
 export type Rating = 1 | 2 | 3 | 4;
+
+/** Review session mode: every card, flashcards only (no LLM), or challenges only. */
+export type ReviewMode = "all" | "quick" | "deep";
+
+/** Grader verdict on one rubric point. */
+export type Verdict = "covered" | "partial" | "missed";
+
+/** Response of POST /api/review/{id}/grade. */
+export interface Grade {
+  points: { point: string; verdict: Verdict; comment: string }[];
+  misconceptions: string[];
+  feedback: string;
+  suggested_rating: Rating;
+  usage: { input_tokens: number; output_tokens: number };
+}
 
 /** Response of GET /api/review/next. */
 export interface NextCard {

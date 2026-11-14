@@ -11,21 +11,38 @@ export interface CardEditorProps {
   busy?: boolean;
 }
 
-/**
- * Converts editor state into the API input, deriving type-specific fields.
- *
- * @param s editor state.
- */
-export function toInput(s: { type: CardType; front: string; back: string; options: string; answer: number; tags: string }): CardInput {
-  const options = s.options
+/** Splits a textarea into trimmed, non-empty lines. */
+function lines(text: string): string[] {
+  return text
     .split("\n")
     .map((o) => o.trim())
     .filter((o) => o !== "");
+}
+
+/**
+ * Converts editor state into the API input, deriving type-specific fields.
+ *
+ * @param s editor state; options and rubric hold one entry per line.
+ */
+export function toInput(s: {
+  type: CardType;
+  front: string;
+  back: string;
+  options: string;
+  answer: number;
+  rubric: string;
+  tags: string;
+}): CardInput {
   return {
     type: s.type,
     front: s.front,
     back: s.back,
-    data: s.type === "mcq" ? { options, answer_index: s.answer } : {},
+    data:
+      s.type === "mcq"
+        ? { options: lines(s.options), answer_index: s.answer }
+        : s.type === "challenge"
+          ? { rubric: lines(s.rubric) }
+          : {},
     tags: s.tags
       .split(",")
       .map((t) => t.trim())
@@ -40,6 +57,7 @@ export function CardEditor({ initial, onSave, onCancel, busy }: CardEditorProps)
   const [back, setBack] = useState(initial?.back ?? "");
   const [options, setOptions] = useState((initial?.data.options ?? []).join("\n"));
   const [answer, setAnswer] = useState(initial?.data.answer_index ?? 0);
+  const [rubric, setRubric] = useState((initial?.data.rubric ?? []).join("\n"));
   const [tags, setTags] = useState((initial?.tags ?? []).join(", "));
 
   return (
@@ -47,7 +65,7 @@ export function CardEditor({ initial, onSave, onCancel, busy }: CardEditorProps)
       className="card-editor"
       onSubmit={(e) => {
         e.preventDefault();
-        void onSave(toInput({ type, front, back, options, answer, tags }));
+        void onSave(toInput({ type, front, back, options, answer, rubric, tags }));
       }}
     >
       <label>
@@ -57,6 +75,7 @@ export function CardEditor({ initial, onSave, onCancel, busy }: CardEditorProps)
           <option value="cloze">Cloze</option>
           <option value="mcq">Multiple choice</option>
           <option value="reversed">Reversed</option>
+          <option value="challenge">Challenge (written answer)</option>
         </select>
       </label>
       <label>
@@ -82,9 +101,23 @@ export function CardEditor({ initial, onSave, onCancel, busy }: CardEditorProps)
         </>
       )}
       <label>
-        {type === "cloze" ? "Extra context (optional)" : type === "mcq" ? "Explanation" : type === "reversed" ? "Definition" : "Answer"}
-        <textarea value={back} onChange={(e) => setBack(e.target.value)} rows={3} />
+        {type === "cloze"
+          ? "Extra context (optional)"
+          : type === "mcq"
+            ? "Explanation"
+            : type === "reversed"
+              ? "Definition"
+              : type === "challenge"
+                ? "Reference answer"
+                : "Answer"}
+        <textarea value={back} onChange={(e) => setBack(e.target.value)} rows={type === "challenge" ? 5 : 3} />
       </label>
+      {type === "challenge" && (
+        <label>
+          Key points the answer must cover (2-6, one per line)
+          <textarea value={rubric} onChange={(e) => setRubric(e.target.value)} rows={4} />
+        </label>
+      )}
       <label>
         Tags (comma separated)
         <input value={tags} onChange={(e) => setTags(e.target.value)} />

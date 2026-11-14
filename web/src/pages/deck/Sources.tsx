@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { Badge, ErrorBox, Loading } from "../../components/ui";
-import { obsidianLink, timeAgo } from "../../lib/format";
+import { timeAgo } from "../../lib/format";
 import type { DeckNote, Source } from "../../types";
 import { useDeck } from "./DeckLayout";
 
@@ -106,9 +106,9 @@ function NoteList({ notes, source }: { notes: DeckNote[]; source?: Source }) {
     <ul className="plain-list note-list">
       {notes.map((n) => (
         <li key={n.id}>
-          <a href={obsidianLink(n.vault_name, n.path)} title={n.path}>
+          <span className="note-path" title={n.path}>
             {prefix && n.path.startsWith(prefix) ? n.path.slice(prefix.length) : n.path}
-          </a>
+          </span>
           <span className="row small">
             <Badge kind={n.status}>{n.status}</Badge>
             <span>

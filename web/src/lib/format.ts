@@ -36,16 +36,6 @@ export function timeAgo(iso: string | null | undefined, now: Date = new Date()):
   return new Date(iso).toLocaleDateString();
 }
 
-/**
- * Builds an obsidian:// link that opens a note in the given vault.
- *
- * @param vault vault display name.
- * @param path vault-relative note path.
- */
-export function obsidianLink(vault: string, path: string): string {
-  return `obsidian://open?vault=${encodeURIComponent(vault)}&file=${encodeURIComponent(path.replace(/\.md$/i, ""))}`;
-}
-
 /** Splits cloze text into plain parts and hidden parts. */
 export interface ClozePart {
   text: string;

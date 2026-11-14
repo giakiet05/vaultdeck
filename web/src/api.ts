@@ -1,17 +1,4 @@
-import type {
-  Card,
-  CardInput,
-  Deck,
-  DeckNote,
-  DeckOverrides,
-  Job,
-  NextCard,
-  Rating,
-  Settings,
-  Source,
-  Stats,
-  Token,
-} from "./types";
+import type { Card, CardInput, Deck, DeckNote, DeckOverrides, Grade, Job, NextCard, Rating, ReviewMode, Settings, Source, Stats, Token } from "./types";
 
 /** Shape of every error response returned by the ofs API. */
 export interface ApiErrorBody {
@@ -164,7 +151,9 @@ export const api = {
   rejectDrafts: (deckId: string, ids?: string[]) =>
     apiRequest<{ rejected: number }>(`/api/decks/${deckId}/drafts/reject`, { method: "POST", body: { ids: ids ?? [] } }),
 
-  nextCard: (deckId?: string) => apiRequest<NextCard>(`/api/review/next${qs({ deck_id: deckId })}`),
+  nextCard: (deckId?: string, mode?: ReviewMode) =>
+    apiRequest<NextCard>(`/api/review/next${qs({ deck_id: deckId, mode: mode === "all" ? undefined : mode })}`),
+  grade: (cardId: string, answer: string) => apiRequest<Grade>(`/api/review/${cardId}/grade`, { method: "POST", body: { answer } }),
   rate: (cardId: string, rating: Rating) =>
     apiRequest<unknown>(`/api/review/${cardId}`, { method: "POST", body: { rating } }),
   stats: (deckId?: string) => apiRequest<Stats>(`/api/stats${qs({ deck_id: deckId })}`),

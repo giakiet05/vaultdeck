@@ -5,6 +5,7 @@ const CARD_TYPES: { key: CardType; label: string }[] = [
   { key: "cloze", label: "Cloze" },
   { key: "mcq", label: "Multiple choice" },
   { key: "reversed", label: "Reversed" },
+  { key: "challenge", label: "Challenge (written, LLM-graded)" },
 ];
 
 /** Props of OptionsForm. */

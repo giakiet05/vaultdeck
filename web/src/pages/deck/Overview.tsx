@@ -31,6 +31,9 @@ export function DeckOverview() {
         <Link className="button" to={`/review?deck=${id}`}>
           Study this deck
         </Link>
+        <Link className="button" to={`/review?deck=${id}&mode=deep`} title="Written challenges graded by the LLM">
+          Deep study
+        </Link>
       </div>
       <ErrorBox error={sync.error} />
       {activeJob && <JobProgress job={activeJob} />}

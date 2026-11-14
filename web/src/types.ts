@@ -64,6 +64,8 @@ export interface Deck {
     new: number;
     due_now: number;
     pending_notes: number;
+    /** Reviewable cards with an interval of at least 21 days. */
+    mature: number;
   };
 }
 
@@ -192,17 +194,58 @@ export interface DayCount {
   count: number;
 }
 
+/** Ratings given on one local date. */
+export interface DayRatings {
+  date: string;
+  again: number;
+  hard: number;
+  good: number;
+  easy: number;
+}
+
+/** Recall rate of mature-card reviews in one week (week = date of its Monday). */
+export interface WeekRetention {
+  week: string;
+  reviews: number;
+  rate: number;
+}
+
+/** Reviewable cards by learning stage. */
+export interface Maturity {
+  new: number;
+  learning: number;
+  young: number;
+  mature: number;
+  /** Cards that reached a 21+ day interval during the last 7 days. */
+  matured_week: number;
+}
+
 /** Response of GET /api/stats. */
 export interface Stats {
+  /** Current review day (YYYY-MM-DD, after the rollover hour). */
+  today: string;
   due_now: number;
   new_available: number;
   reviewed_today: number;
+  /** Today's queue after daily limits. */
+  remaining_today: { new: number; review: number; learning: number };
   streak_days: number;
+  best_streak: number;
   retention_30d: number | null;
+  target_retention: number;
   active_cards: number;
   drafts: number;
+  /** Expected number of cards recalled if asked right now. */
+  memory_bank: number;
+  maturity: Maturity;
+  /** One entry per day for the next 14 days, starting today. */
   forecast: DayCount[];
+  /** Days of the last year with at least one review. */
   history: DayCount[];
+  /** One entry per day for the last 30 days, ending today. */
+  ratings_by_day: DayRatings[];
+  /** Last 12 weeks that had mature reviews. */
+  retention_weekly: WeekRetention[];
 }
 
 /** Client token metadata. */

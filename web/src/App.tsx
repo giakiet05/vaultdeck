@@ -11,6 +11,7 @@ import { DeckSources } from "./pages/deck/Sources";
 import { DecksPage } from "./pages/Decks";
 import { ReviewPage } from "./pages/Review";
 import { SettingsPage } from "./pages/Settings";
+import { ThemeToggle } from "./components/ThemeToggle";
 
 /** App shell: navigation, server health indicator and routes. */
 export function App() {
@@ -43,6 +44,7 @@ export function App() {
         <span role="status" className={`health ${ok ? "ok" : "warn"}`} title={status}>
           <span className="dot" aria-hidden /> <span className="health-text">{status}</span>
         </span>
+        <ThemeToggle />
       </header>
       <main>
         <Routes>

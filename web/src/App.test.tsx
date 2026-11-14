@@ -70,6 +70,20 @@ afterEach(() => {
 });
 
 describe("App shell", () => {
+  it("cycles the theme from the top bar and remembers it", async () => {
+    routeFetch({ "/api/health": healthy, "/api/stats": () => [500, {}], "/api/decks": () => [200, []] });
+    renderAt("/nowhere");
+    const toggle = await screen.findByRole("button", { name: "Theme: System. Switch to Light" });
+    fireEvent.click(toggle);
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(localStorage.getItem("ofs.theme")).toBe("light");
+    fireEvent.click(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" }));
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    fireEvent.click(screen.getByRole("button", { name: "Theme: Dark. Switch to System" }));
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    expect(localStorage.getItem("ofs.theme")).toBeNull();
+  });
+
   it("has no top-level Cards tab", async () => {
     routeFetch({ "/api/health": healthy, "/api/stats": () => [200, {}], "/api/decks": () => [200, []] });
     renderAt("/decks");
@@ -436,5 +450,85 @@ describe("Review experience", () => {
     expect(document.body.classList.contains("focus-mode")).toBe(true);
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(document.body.classList.contains("focus-mode")).toBe(false));
+  });
+});
+
+describe("Dashboard", () => {
+  const days = (n: number, end: string, f: (i: number) => object) =>
+    Array.from({ length: n }, (_, i) => {
+      const d = new Date(Date.parse(`${end}T00:00:00Z`) - (n - 1 - i) * 86_400_000);
+      return { date: d.toISOString().slice(0, 10), ...f(i) };
+    });
+
+  const stats = {
+    today: "2026-11-14",
+    due_now: 3,
+    new_available: 5,
+    reviewed_today: 0,
+    remaining_today: { new: 2, learning: 1, review: 3 },
+    streak_days: 4,
+    best_streak: 9,
+    retention_30d: 0.87,
+    target_retention: 0.9,
+    active_cards: 20,
+    drafts: 0,
+    memory_bank: 13,
+    maturity: { new: 5, learning: 2, young: 8, mature: 5, matured_week: 2 },
+    forecast: days(14, "2026-11-27", (i) => ({ count: i === 4 ? 30 : 1 })),
+    history: [{ date: "2026-11-13", count: 12 }, { date: "2026-11-12", count: 4 }],
+    ratings_by_day: days(30, "2026-11-14", (i) => ({ again: i % 3, hard: 0, good: 2, easy: 0 })),
+    retention_weekly: [
+      { week: "2026-10-26", reviews: 10, rate: 0.8 },
+      { week: "2026-11-02", reviews: 12, rate: 0.92 },
+    ],
+  };
+
+  it("shows today's goal, activity, maturity, retention, ratings and forecast", async () => {
+    routeFetch({
+      "/api/health": healthy,
+      "/api/stats": () => [200, stats],
+      "/api/decks": () => [200, [{ ...deck, counts: { ...deck.counts, active: 4, stale: 0, mature: 1 } }]],
+    });
+    renderAt("/");
+    expect(await screen.findByText("6 cards left today")).toBeTruthy();
+    expect(screen.getByText("Review today to keep your 4-day streak.")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Today: 0 of 6 reviewed" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Review activity: 2 active days in the last year" })).toBeTruthy();
+    expect(screen.getByText("+2 matured this week")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "New 5, Learning 2, Young 8, Mature 5" })).toBeTruthy();
+    expect(screen.getByText("25% mastered")).toBeTruthy();
+    expect(screen.getByText("target 90%")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Reviews per day for the last 30 days, by rating" })).toBeTruthy();
+    expect(screen.getByText(/Busiest day: Wed, Nov 18 with 30 reviews/)).toBeTruthy();
+    expect(screen.getByText("13")).toBeTruthy();
+  });
+
+  it("explains empty charts on a fresh install", async () => {
+    routeFetch({
+      "/api/health": healthy,
+      "/api/stats": () => [
+        200,
+        {
+          ...stats,
+          remaining_today: { new: 0, learning: 0, review: 0 },
+          streak_days: 0,
+          best_streak: 0,
+          retention_30d: null,
+          memory_bank: 0,
+          maturity: { new: 0, learning: 0, young: 0, mature: 0, matured_week: 0 },
+          forecast: days(14, "2026-11-27", () => ({ count: 0 })),
+          history: [],
+          ratings_by_day: days(30, "2026-11-14", () => ({ again: 0, hard: 0, good: 0, easy: 0 })),
+          retention_weekly: [],
+        },
+      ],
+      "/api/decks": () => [200, []],
+    });
+    renderAt("/");
+    expect(await screen.findByText("Nothing due today")).toBeTruthy();
+    expect(screen.getByText("No active cards yet.")).toBeTruthy();
+    expect(screen.getByText("No reviews in the last 30 days.")).toBeTruthy();
+    expect(screen.getByText("Nothing scheduled yet.")).toBeTruthy();
+    expect(screen.getByText(/Appears once cards you already learned/)).toBeTruthy();
   });
 });

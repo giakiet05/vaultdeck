@@ -3,7 +3,11 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { App } from "./App";
+import { applyTheme, loadTheme } from "./lib/theme";
 import "./styles.css";
+
+// Apply the saved theme before the first render so the page never flashes the other theme.
+applyTheme(loadTheme());
 
 const root = document.getElementById("root");
 if (!root) {

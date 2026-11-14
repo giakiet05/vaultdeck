@@ -6,15 +6,16 @@ import type { Rating, ReviewMode } from "../types";
  *
  * @param done cards reviewed today.
  * @param left cards still in today's queue.
+ * @param size rendered width/height in px (large rings get a bigger label).
  */
-export function TodayRing({ done, left }: { done: number; left: number }) {
+export function TodayRing({ done, left, size = 40 }: { done: number; left: number; size?: number }) {
   const total = done + left;
   const pct = total === 0 ? 1 : done / total;
   const r = 15;
   const c = 2 * Math.PI * r;
   return (
-    <div className="today-ring" role="img" aria-label={`Today: ${done} of ${total} reviewed`} title={`Today: ${done} of ${total} reviewed`}>
-      <svg viewBox="0 0 36 36" width="40" height="40" aria-hidden>
+    <div className={`today-ring${size > 60 ? " today-ring-lg" : ""}`} role="img" aria-label={`Today: ${done} of ${total} reviewed`} title={`Today: ${done} of ${total} reviewed`}>
+      <svg viewBox="0 0 36 36" width={size} height={size} aria-hidden>
         <circle className="ring-track" cx="18" cy="18" r={r} />
         <circle
           className="ring-fill"

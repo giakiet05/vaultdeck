@@ -5,6 +5,9 @@ import { Markdown } from "./markdown";
 import { toInput } from "../components/CardEditor";
 import { formatDuration } from "../components/ReviewWidgets";
 import { classifyGesture } from "./swipe";
+import { addDays, heatLevel, isoDay, longDay, parseDay } from "../components/Charts";
+import { heavyDay } from "../pages/Dashboard";
+import { applyTheme, loadTheme, nextTheme, parseTheme, saveTheme, THEME_KEY } from "./theme";
 
 describe("formatInterval", () => {
   const now = new Date("2026-11-13T00:00:00Z");
@@ -93,5 +96,58 @@ describe("formatDuration", () => {
     expect(formatDuration(0)).toBe("0:00");
     expect(formatDuration(65_400)).toBe("1:05");
     expect(formatDuration(-5)).toBe("0:00");
+  });
+});
+
+describe("chart helpers", () => {
+  it("does day arithmetic in UTC across month ends", () => {
+    expect(isoDay(addDays(parseDay("2026-11-30"), 1))).toBe("2026-12-01");
+    expect(isoDay(addDays(parseDay("2026-03-01"), -1))).toBe("2026-02-28");
+    expect(longDay("2026-11-14")).toBe("Sat, Nov 14");
+  });
+
+  it.each([
+    [0, 10, 0],
+    [1, 10, 1],
+    [3, 10, 2],
+    [7, 10, 3],
+    [10, 10, 4],
+    [5, 0, 0],
+  ])("heat level of %i with max %i is %i", (count, max, want) => {
+    expect(heatLevel(count, max)).toBe(want);
+  });
+
+  it("flags only a day far above the average", () => {
+    const even = Array.from({ length: 14 }, (_, i) => ({ date: `d${i}`, count: 8 }));
+    expect(heavyDay(even)).toBeNull();
+    const spiky = even.map((d, i) => (i === 5 ? { ...d, count: 40 } : { ...d, count: 2 }));
+    expect(heavyDay(spiky)).toEqual({ date: "d5", count: 40 });
+    const small = even.map((d, i) => ({ ...d, count: i === 3 ? 6 : 0 }));
+    expect(heavyDay(small)).toBeNull();
+  });
+});
+
+describe("theme", () => {
+  it("cycles System, Light, Dark", () => {
+    expect(nextTheme("system")).toBe("light");
+    expect(nextTheme("light")).toBe("dark");
+    expect(nextTheme("dark")).toBe("system");
+  });
+
+  it("treats unknown stored values as system", () => {
+    expect(parseTheme(null)).toBe("system");
+    expect(parseTheme("purple")).toBe("system");
+    expect(parseTheme("dark")).toBe("dark");
+  });
+
+  it("saves, loads and applies the preference", () => {
+    saveTheme("dark");
+    expect(loadTheme()).toBe("dark");
+    applyTheme("dark");
+    expect(document.documentElement.dataset.theme).toBe("dark");
+    saveTheme("system");
+    expect(localStorage.getItem(THEME_KEY)).toBeNull();
+    applyTheme("system");
+    expect(document.documentElement.dataset.theme).toBeUndefined();
   });
 });

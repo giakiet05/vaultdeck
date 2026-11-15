@@ -20,6 +20,7 @@ import (
 	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/config"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/deck"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/devtools"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/export"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/generation"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
@@ -100,6 +101,10 @@ func run(ctx context.Context, lookup config.LookupFunc, stdout io.Writer) error 
 		review.NewHandler(review.NewService(pool, settingsStore, llmClient, time.Now)),
 		export.NewHandler(pool),
 		moduleFunc(func(mux *http.ServeMux) { sourceHandler.Register(mux, token.RequireToken(tokenStore)) }),
+	}
+	if cfg.DevTools {
+		log.Warn("dev tools enabled: /api/dev/mock can create and delete mock data")
+		modules = append(modules, devtools.NewHandler(devtools.NewService(pool, settingsStore, log, time.Now)))
 	}
 
 	srv := &http.Server{

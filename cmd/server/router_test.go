@@ -27,6 +27,9 @@ func TestRouter(t *testing.T) {
 	}{
 		{"GET", "/api/health", 200, `"status":"ok"`},
 		{"GET", "/api/nope", 404, `"route_not_found"`},
+		// Dev tools are not registered unless OFS_DEV_TOOLS is on.
+		{"POST", "/api/dev/mock", 404, `"route_not_found"`},
+		{"DELETE", "/api/dev/mock", 404, `"route_not_found"`},
 		{"POST", "/api/health", 404, `"route_not_found"`},
 		{"GET", "/", 200, "ofs"},
 		{"GET", "/review", 200, "ofs"},

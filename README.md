@@ -64,9 +64,11 @@ make web-lock      # refresh web/package-lock.json after editing web/package.jso
 make plugin-lock   # same for the plugin
 ```
 
+Mock data: start the server with `OFS_DEV_TOOLS=true`, then use Settings → *Developer* → **Create mock data**. It adds 3 decks (marked "mock") with about 90 days of simulated reviews, so the dashboard charts fill up. **Delete mock data** removes only those decks; decks you created are never touched. Leave the flag off on a real server: without it the `/api/dev/*` routes do not exist.
+
 Web dev server with hot reload (proxies `/api` to a running server on :8080): `cd web && npm install && npm run dev`.
 
-Layout: `cmd/server` (wiring), `internal/<module>` (settings, token, deck, source, card, llm, generation, review, export; each with store + handler), `internal/platform` (database, httpx, logger), `migrations/`, `web/`, `plugin/`.
+Layout: `cmd/server` (wiring), `internal/<module>` (settings, token, deck, source, card, llm, generation, review, export, devtools; each with store + handler), `internal/platform` (database, httpx, logger), `migrations/`, `web/`, `plugin/`.
 
 ## Configuration
 
@@ -78,6 +80,7 @@ Layout: `cmd/server` (wiring), `internal/<module>` (settings, token, deck, sourc
 | `OPENAI_MODEL` | `gpt-5-mini` | Default model; Settings → *LLM model override* wins |
 | `LLM_PROVIDER` | `openai` | `fake` = offline placeholder cards |
 | `GENERATION_WORKERS` | `2` | Decks generated in parallel |
+| `OFS_DEV_TOOLS` | `false` | Development only: enables Settings → *Developer* (mock data) |
 | `PORT` | `8080` | HTTP port inside the container |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `LOG_FORMAT` | `json` | `json` or `text` |

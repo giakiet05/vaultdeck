@@ -32,6 +32,8 @@ type Config struct {
 	OpenAIModel string
 	// GenerationWorkers is the number of decks generated concurrently.
 	GenerationWorkers int
+	// DevTools enables the mock data endpoints (/api/dev/*); keep it off in production.
+	DevTools bool
 }
 
 // LookupFunc matches os.LookupEnv so tests can inject a fake environment.
@@ -123,6 +125,15 @@ func Load(lookup LookupFunc) (Config, error) {
 			errs = append(errs, fmt.Errorf("GENERATION_WORKERS must be an integer in 1-16, got %q", v))
 		} else {
 			cfg.GenerationWorkers = n
+		}
+	}
+
+	if v, ok := lookup("OFS_DEV_TOOLS"); ok && v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("OFS_DEV_TOOLS must be true or false, got %q", v))
+		} else {
+			cfg.DevTools = b
 		}
 	}
 

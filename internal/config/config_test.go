@@ -20,6 +20,9 @@ func TestLoad_Defaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	if cfg.DevTools {
+		t.Fatal("dev tools must be off by default")
+	}
 	if cfg.Port != 8080 || cfg.LogLevel != slog.LevelInfo || cfg.LogFormat != "json" || cfg.ShutdownTimeout != 15*time.Second {
 		t.Fatalf("unexpected defaults: %+v", cfg)
 	}
@@ -36,9 +39,13 @@ func TestLoad_Overrides(t *testing.T) {
 		"OPENAI_BASE_URL":    "http://ollama:11434/v1/",
 		"OPENAI_MODEL":       "llama3",
 		"GENERATION_WORKERS": "4",
+		"OFS_DEV_TOOLS":      "true",
 	}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if !cfg.DevTools {
+		t.Fatal("OFS_DEV_TOOLS=true not applied")
 	}
 	if cfg.LLMProvider != "fake" || cfg.OpenAIBaseURL != "http://ollama:11434/v1" || cfg.OpenAIModel != "llama3" || cfg.GenerationWorkers != 4 {
 		t.Fatalf("llm overrides not applied: %+v", cfg)
@@ -56,11 +63,12 @@ func TestLoad_InvalidValuesAreAllReported(t *testing.T) {
 		"SHUTDOWN_TIMEOUT":   "-1s",
 		"LLM_PROVIDER":       "gemini",
 		"GENERATION_WORKERS": "0",
+		"OFS_DEV_TOOLS":      "maybe",
 	}))
 	if err == nil {
 		t.Fatal("expected error")
 	}
-	for _, want := range []string{"PORT", "DATABASE_URL", "LOG_LEVEL", "LOG_FORMAT", "SHUTDOWN_TIMEOUT", "LLM_PROVIDER", "GENERATION_WORKERS"} {
+	for _, want := range []string{"PORT", "DATABASE_URL", "LOG_LEVEL", "LOG_FORMAT", "SHUTDOWN_TIMEOUT", "LLM_PROVIDER", "GENERATION_WORKERS", "OFS_DEV_TOOLS"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error %q does not mention %s", err, want)
 		}

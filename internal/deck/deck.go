@@ -42,6 +42,7 @@ type Deck struct {
 	Description string                 `json:"description"`
 	Options     settings.DeckOverrides `json:"options"`
 	NeedsSync   bool                   `json:"needs_sync"`
+	IsMock      bool                   `json:"is_mock"` // created by the development mock-data tool
 	CreatedAt   time.Time              `json:"created_at"`
 	UpdatedAt   time.Time              `json:"updated_at"`
 	Counts      Counts                 `json:"counts"`
@@ -93,7 +94,7 @@ func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 
 // selectDeck reads decks with their counts in one query.
 const selectDeck = `
-SELECT d.id, d.name, d.description, d.options, d.needs_sync, d.created_at, d.updated_at,
+SELECT d.id, d.name, d.description, d.options, d.needs_sync, d.is_mock, d.created_at, d.updated_at,
   (SELECT count(*) FROM deck_notes dn JOIN notes n ON n.id = dn.note_id
      WHERE dn.deck_id = d.id AND n.deleted_at IS NULL),
   (SELECT count(*) FROM cards c WHERE c.deck_id = d.id AND c.status = 'draft'),
@@ -110,7 +111,7 @@ func scanDeck(row pgx.Row) (Deck, error) {
 	var d Deck
 	var opts []byte
 	c := &d.Counts
-	if err := row.Scan(&d.ID, &d.Name, &d.Description, &opts, &d.NeedsSync, &d.CreatedAt, &d.UpdatedAt,
+	if err := row.Scan(&d.ID, &d.Name, &d.Description, &opts, &d.NeedsSync, &d.IsMock, &d.CreatedAt, &d.UpdatedAt,
 		&c.Notes, &c.Drafts, &c.Active, &c.Stale, &c.New, &c.DueNow, &c.Pending, &c.Mature); err != nil {
 		return Deck{}, err
 	}

@@ -60,6 +60,7 @@ const deck = {
   description: "",
   options: {},
   needs_sync: false,
+  is_mock: false,
   counts: { notes: 1, active: 1, due_now: 0, new: 1, drafts: 2, pending_notes: 0 },
   updated_at: "",
 };
@@ -70,16 +71,23 @@ afterEach(() => {
 });
 
 describe("App shell", () => {
-  it("cycles the theme from the top bar and remembers it", async () => {
-    routeFetch({ "/api/health": healthy, "/api/stats": () => [500, {}], "/api/decks": () => [200, []] });
-    renderAt("/nowhere");
-    const toggle = await screen.findByRole("button", { name: "Theme: System. Switch to Light" });
-    fireEvent.click(toggle);
-    expect(document.documentElement.dataset.theme).toBe("light");
-    expect(localStorage.getItem("ofs.theme")).toBe("light");
-    fireEvent.click(screen.getByRole("button", { name: "Theme: Light. Switch to Dark" }));
+  it("sets the theme from Settings next to the interface language", async () => {
+    routeFetch({
+      "/api/health": healthy,
+      "/api/settings": () => [500, { error: { code: "x", message: "skip" } }],
+      "/api/tokens": () => [200, []],
+    });
+    renderAt("/settings");
+    const theme = (await screen.findByRole("combobox", { name: "Theme" })) as HTMLSelectElement;
+    expect(theme.value).toBe("system");
+    // Both per-device preferences live in the same Interface group; the top bar has no theme button.
+    expect(theme.closest(".interface-grid")?.textContent).toContain("Interface language");
+    expect(screen.queryByRole("button", { name: /Theme/ })).toBeNull();
+
+    fireEvent.change(theme, { target: { value: "dark" } });
     expect(document.documentElement.dataset.theme).toBe("dark");
-    fireEvent.click(screen.getByRole("button", { name: "Theme: Dark. Switch to System" }));
+    expect(localStorage.getItem("ofs.theme")).toBe("dark");
+    fireEvent.change(theme, { target: { value: "system" } });
     expect(document.documentElement.dataset.theme).toBeUndefined();
     expect(localStorage.getItem("ofs.theme")).toBeNull();
   });
@@ -530,5 +538,104 @@ describe("Dashboard", () => {
     expect(screen.getByText("No reviews in the last 30 days.")).toBeTruthy();
     expect(screen.getByText("Nothing scheduled yet.")).toBeTruthy();
     expect(screen.getByText(/Appears once cards you already learned/)).toBeTruthy();
+  });
+});
+
+describe("Developer mock data", () => {
+  const base = {
+    "/api/health": healthy,
+    "/api/settings": (): [number, unknown] => [500, { error: { code: "x", message: "skip" } }],
+    "/api/tokens": (): [number, unknown] => [200, []],
+  };
+
+  it("is hidden when the server runs without dev tools", async () => {
+    const calls = routeFetch(base);
+    renderAt("/settings");
+    await screen.findByText("Obsidian plugin tokens");
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/dev/mock")).toBe(true));
+    expect(screen.queryByText("Developer")).toBeNull();
+  });
+
+  it("creates and deletes mock data", async () => {
+    let summary = { decks: 0, cards: 0, reviews: 0 };
+    const calls = routeFetch({
+      ...base,
+      "/api/dev/mock": (init) => {
+        if (init?.method === "POST") summary = { decks: 3, cards: 50, reviews: 600 };
+        if (init?.method === "DELETE") {
+          const deleted = summary;
+          summary = { decks: 0, cards: 0, reviews: 0 };
+          return [200, deleted];
+        }
+        return [init?.method === "POST" ? 201 : 200, summary];
+      },
+    });
+    vi.stubGlobal("confirm", () => true);
+    renderAt("/settings");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create mock data" }));
+    expect(await screen.findByText("Mock data: 3 decks, 50 cards, 600 reviews.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Create mock data" }) as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete mock data" }));
+    expect(await screen.findByText("No mock data.")).toBeTruthy();
+    expect(calls.filter((c) => c.url === "/api/dev/mock").map((c) => c.init?.method ?? "GET")).toEqual(
+      expect.arrayContaining(["GET", "POST", "DELETE"]),
+    );
+  });
+});
+
+describe("Interface language", () => {
+  afterEach(() => {
+    localStorage.removeItem("ofs.lang");
+    document.documentElement.lang = "";
+  });
+
+  it("switches to Vietnamese from Settings and remembers it", async () => {
+    routeFetch({
+      "/api/health": healthy,
+      "/api/settings": () => [500, { error: { code: "x", message: "skip" } }],
+      "/api/tokens": () => [200, []],
+    });
+    renderAt("/settings");
+    fireEvent.change(await screen.findByRole("combobox", { name: "Interface language" }), { target: { value: "vi" } });
+    expect(await screen.findByRole("heading", { name: "Cài đặt" })).toBeTruthy();
+    expect(screen.getByRole("navigation").textContent).toContain("Ôn tập");
+    expect(localStorage.getItem("ofs.lang")).toBe("vi");
+    expect(document.documentElement.lang).toBe("vi");
+  });
+
+  it("renders the dashboard in the saved language", async () => {
+    localStorage.setItem("ofs.lang", "vi");
+    routeFetch({
+      "/api/health": healthy,
+      "/api/stats": () => [
+        200,
+        {
+          today: "2026-11-14",
+          due_now: 1,
+          new_available: 2,
+          reviewed_today: 0,
+          remaining_today: { new: 2, learning: 0, review: 1 },
+          streak_days: 3,
+          best_streak: 5,
+          retention_30d: null,
+          target_retention: 0.9,
+          active_cards: 3,
+          drafts: 0,
+          memory_bank: 1,
+          maturity: { new: 2, learning: 0, young: 1, mature: 0, matured_week: 0 },
+          forecast: [],
+          history: [],
+          ratings_by_day: [],
+          retention_weekly: [],
+        },
+      ],
+      "/api/decks": () => [200, []],
+    });
+    renderAt("/");
+    expect(await screen.findByText("Còn 3 thẻ hôm nay")).toBeTruthy();
+    expect(screen.getByText("Ôn hôm nay để giữ chuỗi 3 ngày.")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Bắt đầu ôn" })).toBeTruthy();
   });
 });

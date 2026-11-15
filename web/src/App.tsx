@@ -11,23 +11,33 @@ import { DeckSources } from "./pages/deck/Sources";
 import { DecksPage } from "./pages/Decks";
 import { ReviewPage } from "./pages/Review";
 import { SettingsPage } from "./pages/Settings";
-import { ThemeToggle } from "./components/ThemeToggle";
+import { I18nProvider, useT } from "./i18n";
+
+/** Root component: provides the interface language to the shell. */
+export function App() {
+  return (
+    <I18nProvider>
+      <Shell />
+    </I18nProvider>
+  );
+}
 
 /** App shell: navigation, server health indicator and routes. */
-export function App() {
+function Shell() {
+  const { t } = useT();
   const health = useQuery({ queryKey: ["health"], queryFn: () => getHealth(), refetchInterval: 30_000 });
 
   let status: string;
   let ok = false;
   if (health.isPending) {
-    status = "checking…";
+    status = t("health.checking");
   } else if (health.isError) {
-    status = `server unreachable (${health.error.message})`;
+    status = t("health.unreachable", { error: health.error.message });
   } else if (health.data.status === "ok") {
-    status = "server ok · database ok";
+    status = t("health.ok");
     ok = true;
   } else {
-    status = `server degraded · database ${health.data.database}`;
+    status = t("health.degraded", { db: health.data.database });
   }
 
   return (
@@ -37,14 +47,13 @@ export function App() {
           ofs
         </NavLink>
         <nav>
-          <NavLink to="/review">Review</NavLink>
-          <NavLink to="/decks">Decks</NavLink>
-          <NavLink to="/settings">Settings</NavLink>
+          <NavLink to="/review">{t("nav.review")}</NavLink>
+          <NavLink to="/decks">{t("nav.decks")}</NavLink>
+          <NavLink to="/settings">{t("nav.settings")}</NavLink>
         </nav>
         <span role="status" className={`health ${ok ? "ok" : "warn"}`} title={status}>
           <span className="dot" aria-hidden /> <span className="health-text">{status}</span>
         </span>
-        <ThemeToggle />
       </header>
       <main>
         <Routes>
@@ -60,7 +69,7 @@ export function App() {
           </Route>
           <Route path="/cards" element={<LegacyCardsRedirect />} />
           <Route path="/settings" element={<SettingsPage />} />
-          <Route path="*" element={<p>Page not found.</p>} />
+          <Route path="*" element={<p>{t("app.notFound")}</p>} />
         </Routes>
       </main>
     </div>

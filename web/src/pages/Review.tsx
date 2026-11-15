@@ -6,21 +6,23 @@ import { CardFace } from "../components/CardFace";
 import { QueueCounts, SessionSummary, TodayRing, emptyTally } from "../components/ReviewWidgets";
 import type { SessionTally } from "../components/ReviewWidgets";
 import { Badge, ErrorBox, Loading } from "../components/ui";
+import { useT } from "../i18n";
+import type { MessageKey } from "../i18n";
 import { formatInterval } from "../lib/format";
 import { SWIPE_DISTANCE, haptic, prefersReducedMotion, useSwipe } from "../lib/swipe";
 import type { Grade, Rating, ReviewMode } from "../types";
 
-const RATINGS: { r: Rating; label: string; cls: string }[] = [
-  { r: 1, label: "Again", cls: "again" },
-  { r: 2, label: "Hard", cls: "hard" },
-  { r: 3, label: "Good", cls: "good" },
-  { r: 4, label: "Easy", cls: "easy" },
+const RATINGS: { r: Rating; cls: string }[] = [
+  { r: 1, cls: "again" },
+  { r: 2, cls: "hard" },
+  { r: 3, cls: "good" },
+  { r: 4, cls: "easy" },
 ];
 
-const MODES: { mode: ReviewMode; label: string; hint: string }[] = [
-  { mode: "all", label: "All", hint: "Every card type" },
-  { mode: "quick", label: "Quick", hint: "Flashcards only, no LLM calls" },
-  { mode: "deep", label: "Deep", hint: "Written challenges graded by the LLM" },
+const MODES: { mode: ReviewMode; label: MessageKey; hint: MessageKey }[] = [
+  { mode: "all", label: "review.modeAll", hint: "review.modeAllHint" },
+  { mode: "quick", label: "review.modeQuick", hint: "review.modeQuickHint" },
+  { mode: "deep", label: "review.modeDeep", hint: "review.modeDeepHint" },
 ];
 
 /** localStorage key remembering focus mode on this device. */
@@ -58,6 +60,7 @@ function writeFocus(on: boolean): void {
  * Touch: tap the card to reveal, swipe left for Again and right for Good.
  */
 export function ReviewPage() {
+  const { t } = useT();
   const [params, setParams] = useSearchParams();
   const deckId = params.get("deck") ?? undefined;
   const mode = parseMode(params.get("mode"));
@@ -191,10 +194,10 @@ export function ReviewPage() {
   const remaining = next.data ? next.data.remaining.new + next.data.remaining.learning + next.data.remaining.review : 0;
   const top = (
     <div className="review-top">
-      <div className="mode-switch" role="group" aria-label="Review mode">
+      <div className="mode-switch" role="group" aria-label={t("review.modeAria")}>
         {MODES.map((m) => (
-          <button key={m.mode} type="button" title={m.hint} aria-pressed={mode === m.mode} onClick={() => setMode(m.mode)}>
-            {m.label}
+          <button key={m.mode} type="button" title={t(m.hint)} aria-pressed={mode === m.mode} onClick={() => setMode(m.mode)}>
+            {t(m.label)}
           </button>
         ))}
       </div>
@@ -207,10 +210,10 @@ export function ReviewPage() {
           type="button"
           className="focus-toggle small"
           aria-pressed={focus}
-          title={focus ? "Leave focus mode (Esc)" : "Hide the app bar"}
+          title={focus ? t("review.exitFocusHint") : t("review.focusHint")}
           onClick={toggleFocus}
         >
-          {focus ? "Exit focus" : "Focus"}
+          {focus ? t("review.exitFocus") : t("review.focus")}
         </button>
       </div>
     </div>
@@ -221,7 +224,7 @@ export function ReviewPage() {
     return (
       <section className="review">
         {top}
-        {next.isPending ? <Loading what="Loading review" /> : <ErrorBox error={next.error} />}
+        {next.isPending ? <Loading what={t("review.loading")} /> : <ErrorBox error={next.error} />}
       </section>
     );
   }
@@ -230,22 +233,22 @@ export function ReviewPage() {
     return (
       <section className="review review-done">
         {top}
-        <h1>All done{done > 0 ? ` — ${done} card${done === 1 ? "" : "s"} reviewed` : ""}</h1>
+        <h1>{done > 0 ? t("review.allDoneCount", { n: done }) : t("review.allDone")}</h1>
         {done > 0 && (
           <SessionSummary tally={tally} elapsedMs={Date.now() - (startedAt.current ?? Date.now())} mode={mode} onMode={setMode} />
         )}
         {next.data.next_due_at ? (
-          <p className="muted">A learning card is due in {formatInterval(next.data.next_due_at)}. Come back then, or keep this tab open.</p>
+          <p className="muted">{t("review.learningDue", { ivl: formatInterval(next.data.next_due_at, new Date(), t) })}</p>
         ) : mode === "deep" ? (
-          <p className="muted">No challenge cards are due. Enable the Challenge type in a deck's options and Sync to generate some.</p>
+          <p className="muted">{t("review.noChallenges")}</p>
         ) : (
-          <p className="muted">Nothing is due right now. New cards unlock tomorrow according to your daily limit.</p>
+          <p className="muted">{t("review.nothingDue")}</p>
         )}
         <div className="row">
           <button type="button" onClick={() => void next.refetch()}>
-            Check again
+            {t("review.checkAgain")}
           </button>
-          {done === 0 && <Link to="/">Back to dashboard</Link>}
+          {done === 0 && <Link to="/">{t("review.backToDashboard")}</Link>}
         </div>
       </section>
     );
@@ -269,30 +272,30 @@ export function ReviewPage() {
       >
         {swipe.dx !== 0 && (
           <span className={`swipe-label ${swipe.dx < 0 ? "again" : "good"}`} style={{ opacity: dragHint }} aria-hidden>
-            {swipe.dx < 0 ? "Again" : "Good"}
+            {swipe.dx < 0 ? t("rating.1") : t("rating.3")}
           </span>
         )}
         <CardFace card={card} front={next.data.front} revealed={revealed} onPick={() => setRevealed(true)} meta={{ deckName }} />
-        {tapReveals && !revealed && <p className="tap-hint">Tap the card or press Space to reveal</p>}
+        {tapReveals && !revealed && <p className="tap-hint">{t("review.tapHint")}</p>}
       </div>
 
       {isChallenge && (
         <div className="challenge-answer">
           <label>
-            Your answer
+            {t("review.yourAnswer")}
             <textarea
               value={answer}
               onChange={(e) => setAnswer(e.target.value)}
               rows={6}
               maxLength={4000}
               disabled={revealed || grade.isPending}
-              placeholder="Explain in your own words…"
+              placeholder={t("review.answerPlaceholder")}
             />
           </label>
           {!revealed && (
             <div className="row wrap">
               <button type="button" className="primary" disabled={answer.trim() === "" || grade.isPending} onClick={submitAnswer}>
-                {grade.isPending ? "Grading…" : "Check answer"} <kbd>Ctrl+Enter</kbd>
+                {grade.isPending ? t("review.grading") : t("review.check")} <kbd>Ctrl+Enter</kbd>
               </button>
               <button
                 type="button"
@@ -302,7 +305,7 @@ export function ReviewPage() {
                   setRevealed(true);
                 }}
               >
-                I don't know
+                {t("review.dontKnow")}
               </button>
             </div>
           )}
@@ -318,15 +321,15 @@ export function ReviewPage() {
         {!revealed ? (
           tapReveals && (
             <button type="button" className="primary reveal" onClick={() => setRevealed(true)}>
-              Show answer <kbd>Space</kbd>
+              {t("review.show")} <kbd>Space</kbd>
             </button>
           )
         ) : (
           <>
-            {suggested && <p className="muted small suggested-hint">Suggested rating is highlighted; pick another if you disagree.</p>}
-            <p className="swipe-hint">Swipe ← Again · Good →</p>
+            {suggested && <p className="muted small suggested-hint">{t("review.suggestedHint")}</p>}
+            <p className="swipe-hint">{t("review.swipeHint")}</p>
             <div className="ratings">
-              {RATINGS.map(({ r, label, cls }) => (
+              {RATINGS.map(({ r, cls }) => (
                 <button
                   key={r}
                   type="button"
@@ -334,35 +337,34 @@ export function ReviewPage() {
                   disabled={rate.isPending}
                   onClick={() => onRate(r)}
                 >
-                  <span className="rate-ivl">{next.data.intervals[r] ? formatInterval(next.data.intervals[r]!) : ""}</span>
-                  {label} <kbd>{r}</kbd>
-                  {suggested === r && <span className="rate-suggested">suggested</span>}
+                  <span className="rate-ivl">{next.data.intervals[r] ? formatInterval(next.data.intervals[r]!, new Date(), t) : ""}</span>
+                  {t(`rating.${r}`)} <kbd>{r}</kbd>
+                  {suggested === r && <span className="rate-suggested">{t("review.suggested")}</span>}
                 </button>
               ))}
             </div>
           </>
         )}
       </div>
-      {card.status === "stale" && <p className="muted small">This card's note changed; a newer version is waiting in drafts.</p>}
+      {card.status === "stale" && <p className="muted small">{t("review.stale")}</p>}
     </section>
   );
 }
 
 /** Shows the grader's verdict per key point, misconceptions and feedback. */
 function GradePanel({ grade }: { grade: Grade }) {
+  const { t, locale } = useT();
   const covered = grade.points.filter((p) => p.verdict === "covered").length;
   return (
-    <div className="grade-panel" aria-label="grading result">
+    <div className="grade-panel" aria-label={t("review.gradeAria")}>
       <p className="grade-summary">
-        <strong>
-          {covered}/{grade.points.length} key points covered.
-        </strong>{" "}
+        <strong>{t("review.covered", { covered, total: grade.points.length })}</strong>{" "}
         {grade.feedback}
       </p>
       <ul className="grade-points">
         {grade.points.map((p, i) => (
           <li key={i}>
-            <Badge kind={p.verdict}>{p.verdict}</Badge>
+            <Badge kind={p.verdict}>{t(`verdict.${p.verdict}`)}</Badge>
             <span>
               <span className="grade-point">{p.point}</span>
               {p.comment && <span className="muted small"> — {p.comment}</span>}
@@ -372,7 +374,7 @@ function GradePanel({ grade }: { grade: Grade }) {
       </ul>
       {grade.misconceptions.length > 0 && (
         <div className="grade-misconceptions">
-          <strong>Incorrect in your answer:</strong>
+          <strong>{t("review.incorrect")}</strong>
           <ul>
             {grade.misconceptions.map((m, i) => (
               <li key={i}>{m}</li>
@@ -380,7 +382,9 @@ function GradePanel({ grade }: { grade: Grade }) {
           </ul>
         </div>
       )}
-      <p className="muted small">{(grade.usage.input_tokens + grade.usage.output_tokens).toLocaleString()} tokens</p>
+      <p className="muted small">
+        {t("common.tokens", { n: (grade.usage.input_tokens + grade.usage.output_tokens).toLocaleString(locale) })}
+      </p>
     </div>
   );
 }

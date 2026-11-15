@@ -1,4 +1,4 @@
-import type { Card, CardInput, Deck, DeckNote, DeckOverrides, Grade, Job, NextCard, Rating, ReviewMode, Settings, Source, Stats, Token } from "./types";
+import type { Card, CardInput, Deck, DeckNote, DeckOverrides, Grade, Job, MockSummary, NextCard, Rating, ReviewMode, Settings, Source, Stats, Token } from "./types";
 
 /** Shape of every error response returned by the ofs API. */
 export interface ApiErrorBody {
@@ -165,6 +165,22 @@ export const api = {
   tokens: () => apiRequest<Token[]>("/api/tokens"),
   createToken: (name: string) => apiRequest<Token & { token: string }>("/api/tokens", { method: "POST", body: { name } }),
   revokeToken: (id: string) => apiRequest<void>(`/api/tokens/${id}`, { method: "DELETE" }),
+
+  /**
+   * Mock data counts, or null when the server runs without OFS_DEV_TOOLS (the routes do not exist).
+   *
+   * @throws ApiError for any failure other than the missing route.
+   */
+  mockStatus: async (): Promise<MockSummary | null> => {
+    try {
+      return await apiRequest<MockSummary>("/api/dev/mock");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) return null;
+      throw err;
+    }
+  },
+  createMock: () => apiRequest<MockSummary>("/api/dev/mock", { method: "POST" }),
+  deleteMock: () => apiRequest<MockSummary>("/api/dev/mock", { method: "DELETE" }),
 };
 
 /**

@@ -2,16 +2,21 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import { OptionsForm } from "../components/OptionsForm";
+import { ThemeSelect } from "../components/ThemeSelect";
 import { ErrorBox, Loading } from "../components/ui";
+import { LANGS, useT } from "../i18n";
+import type { Lang } from "../i18n";
 import { timeAgo } from "../lib/format";
 import type { GenerationOptions, Settings } from "../types";
 
-/** Global settings, plugin tokens and backup export. */
+/** Global settings, interface language, plugin tokens and backup export. */
 export function SettingsPage() {
+  const { t } = useT();
   const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   return (
     <section>
-      <h1>Settings</h1>
+      <h1>{t("settings.title")}</h1>
+      <InterfaceSettings />
       {settings.isPending ? (
         <Loading />
       ) : settings.isError ? (
@@ -20,17 +25,43 @@ export function SettingsPage() {
         <SettingsForm key={JSON.stringify(settings.data)} initial={settings.data} />
       )}
       <Tokens />
-      <h2>Backup</h2>
-      <p className="muted">Downloads every deck, note copy, card and review as one JSON file. Tokens are never included.</p>
+      <DevTools />
+      <h2>{t("settings.backup")}</h2>
+      <p className="muted">{t("settings.backupHelp")}</p>
       <a className="button" href="/api/export" download>
-        Download backup
+        {t("settings.download")}
       </a>
     </section>
   );
 }
 
+/** Per-device interface preferences: UI language and color theme, side by side. */
+function InterfaceSettings() {
+  const { t, lang, setLang } = useT();
+  return (
+    <>
+      <h2>{t("settings.interface")}</h2>
+      <div className="interface-grid">
+        <label>
+          {t("settings.uiLanguage")}
+          <select value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+            {LANGS.map((l) => (
+              <option key={l.lang} value={l.lang} lang={l.lang}>
+                {l.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <ThemeSelect />
+      </div>
+      <p className="muted small">{t("settings.uiLanguageHint")}</p>
+    </>
+  );
+}
+
 /** Editable global settings document. */
 function SettingsForm({ initial }: { initial: Settings }) {
+  const { t } = useT();
   const qc = useQueryClient();
   const [s, setS] = useState<Settings>(initial);
   const [excludes, setExcludes] = useState(initial.excludes.join("\n"));
@@ -56,25 +87,25 @@ function SettingsForm({ initial }: { initial: Settings }) {
         save.mutate();
       }}
     >
-      <h2>Card generation defaults</h2>
+      <h2>{t("settings.generation")}</h2>
       <OptionsForm
         deckMode={false}
         value={s.generation}
         onChange={(g) => setS({ ...s, generation: { ...s.generation, ...g } as GenerationOptions })}
       />
       <label>
-        LLM model override
+        {t("settings.llmModel")}
         <input
           value={s.llm_model}
-          placeholder="Empty = server default (OPENAI_MODEL)"
+          placeholder={t("settings.llmModelPlaceholder")}
           onChange={(e) => field("llm_model", e.target.value.trim())}
         />
       </label>
 
-      <h2>Review</h2>
+      <h2>{t("settings.review")}</h2>
       <div className="grid2">
         <label>
-          New cards per day
+          {t("opt.newPerDay")}
           <input
             type="number"
             min={0}
@@ -83,7 +114,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
           />
         </label>
         <label>
-          Reviews per day
+          {t("opt.reviewsPerDay")}
           <input
             type="number"
             min={0}
@@ -92,7 +123,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
           />
         </label>
         <label>
-          Desired retention ({Math.round(s.desired_retention * 100)}%)
+          {t("settings.retention", { pct: `${Math.round(s.desired_retention * 100)}%` })}
           <input
             type="range"
             min={0.7}
@@ -103,47 +134,92 @@ function SettingsForm({ initial }: { initial: Settings }) {
           />
         </label>
         <label>
-          Maximum interval (days)
+          {t("settings.maxInterval")}
           <input type="number" min={1} value={s.max_interval_days} onChange={(e) => field("max_interval_days", Number(e.target.value))} />
         </label>
         <label>
-          Timezone
+          {t("settings.timezone")}
           <input value={s.timezone} onChange={(e) => field("timezone", e.target.value)} />
         </label>
         <label>
-          New day starts at (hour)
+          {t("settings.rollover")}
           <input type="number" min={0} max={23} value={s.day_rollover_hour} onChange={(e) => field("day_rollover_hour", Number(e.target.value))} />
         </label>
       </div>
 
-      <h2>Notes</h2>
+      <h2>{t("settings.notes")}</h2>
       <div className="grid2">
         <label>
-          Never track (one pattern per line; "dir/" or a glob)
+          {t("settings.excludes")}
           <textarea rows={4} value={excludes} onChange={(e) => setExcludes(e.target.value)} />
         </label>
         <label>
-          Max note size (bytes)
+          {t("settings.maxNote")}
           <input type="number" min={1024} value={s.max_note_bytes} onChange={(e) => field("max_note_bytes", Number(e.target.value))} />
         </label>
       </div>
 
       <div className="row">
         <button type="submit" className="primary" disabled={save.isPending}>
-          Save settings
+          {t("settings.save")}
         </button>
         <button type="button" onClick={() => reset.mutate()}>
-          Load defaults
+          {t("settings.defaults")}
         </button>
-        {save.isSuccess && <span className="ok small">Saved.</span>}
+        {save.isSuccess && <span className="ok small">{t("common.saved")}</span>}
       </div>
       <ErrorBox error={save.error ?? reset.error} />
     </form>
   );
 }
 
+/**
+ * Development mock data: shown only when the server runs with OFS_DEV_TOOLS=true.
+ * Delete only reaches decks the server flagged as mock.
+ */
+function DevTools() {
+  const { t } = useT();
+  const qc = useQueryClient();
+  const status = useQuery({ queryKey: ["devMock"], queryFn: api.mockStatus, retry: false });
+  // Mock data touches decks, cards, stats and the review queue, so refresh everything.
+  const refreshAll = () => void qc.invalidateQueries();
+  const create = useMutation({ mutationFn: api.createMock, onSuccess: refreshAll });
+  const remove = useMutation({ mutationFn: api.deleteMock, onSuccess: refreshAll });
+
+  if (status.isPending || status.data === null) return null;
+  if (status.isError) return <ErrorBox error={status.error} />;
+
+  const s = status.data;
+  const busy = create.isPending || remove.isPending;
+  return (
+    <div className="dev-tools">
+      <h2>{t("dev.title")}</h2>
+      <p className="muted">{t("dev.help")}</p>
+      <p>{s.decks === 0 ? t("dev.none") : t("dev.summary", { decks: s.decks, cards: s.cards, reviews: s.reviews })}</p>
+      <div className="row wrap">
+        <button type="button" className="primary" disabled={busy || s.decks > 0} onClick={() => create.mutate()}>
+          {create.isPending ? t("dev.creating") : t("dev.create")}
+        </button>
+        <button
+          type="button"
+          className="danger-text"
+          disabled={busy || s.decks === 0}
+          onClick={() =>
+            confirm(t("dev.confirmDelete", { decks: s.decks, cards: s.cards, reviews: s.reviews })) &&
+            remove.mutate()
+          }
+        >
+          {remove.isPending ? t("dev.deleting") : t("dev.delete")}
+        </button>
+      </div>
+      <ErrorBox error={create.error ?? remove.error} />
+    </div>
+  );
+}
+
 /** Client token management. */
 function Tokens() {
+  const { t, locale } = useT();
   const qc = useQueryClient();
   const tokens = useQuery({ queryKey: ["tokens"], queryFn: api.tokens });
   const [name, setName] = useState("");
@@ -163,10 +239,8 @@ function Tokens() {
 
   return (
     <>
-      <h2>Obsidian plugin tokens</h2>
-      <p className="muted">
-        Create a token, then paste it with this server's URL ({window.location.origin}) into the ofs plugin settings in Obsidian.
-      </p>
+      <h2>{t("settings.tokens")}</h2>
+      <p className="muted">{t("settings.tokensHelp", { origin: window.location.origin })}</p>
       <form
         className="row"
         onSubmit={(e) => {
@@ -174,34 +248,38 @@ function Tokens() {
           if (name.trim()) create.mutate();
         }}
       >
-        <input placeholder="Device name, e.g. laptop" value={name} onChange={(e) => setName(e.target.value)} aria-label="Token name" />
+        <input placeholder={t("settings.deviceName")} value={name} onChange={(e) => setName(e.target.value)} aria-label={t("settings.tokenName")} />
         <button type="submit" className="primary" disabled={create.isPending || !name.trim()}>
-          Create token
+          {t("settings.createToken")}
         </button>
       </form>
       {created && (
         <div className="notice">
-          Copy this token now — it will not be shown again:
+          {t("settings.copyToken")}
           <code className="token">{created}</code>
           <button type="button" className="small" onClick={() => void navigator.clipboard?.writeText(created)}>
-            Copy
+            {t("settings.copy")}
           </button>
         </div>
       )}
       <ErrorBox error={create.error ?? revoke.error ?? tokens.error} />
       <ul className="plain-list">
-        {tokens.data?.map((t) => (
-          <li key={t.id}>
-            <span className={t.revoked_at ? "muted strike" : ""}>
-              {t.name} · created {timeAgo(t.created_at)} · last used {timeAgo(t.last_used_at)}
+        {tokens.data?.map((tok) => (
+          <li key={tok.id}>
+            <span className={tok.revoked_at ? "muted strike" : ""}>
+              {t("settings.tokenLine", {
+                name: tok.name,
+                created: timeAgo(tok.created_at, new Date(), t, locale),
+                used: timeAgo(tok.last_used_at, new Date(), t, locale),
+              })}
             </span>
-            {!t.revoked_at && (
+            {!tok.revoked_at && (
               <button
                 type="button"
                 className="small danger-text"
-                onClick={() => confirm(`Revoke "${t.name}"? The plugin using it will stop syncing.`) && revoke.mutate(t.id)}
+                onClick={() => confirm(t("settings.confirmRevoke", { name: tok.name })) && revoke.mutate(tok.id)}
               >
-                Revoke
+                {t("settings.revoke")}
               </button>
             )}
           </li>

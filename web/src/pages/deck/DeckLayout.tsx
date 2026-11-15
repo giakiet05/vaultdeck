@@ -3,6 +3,7 @@ import { NavLink, Outlet, useOutletContext, useParams } from "react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { Badge, ErrorBox, Loading, Stat } from "../../components/ui";
+import { useT } from "../../i18n";
 import type { Deck, Job } from "../../types";
 
 /** Data every deck tab receives from the layout. */
@@ -26,6 +27,7 @@ export function useDeck(): DeckContext {
  * Owns the job polling so stats refresh when generation finishes, whichever tab is open.
  */
 export function DeckLayout() {
+  const { t } = useT();
   const { id = "" } = useParams();
   const qc = useQueryClient();
   const deck = useQuery({ queryKey: ["deck", id], queryFn: () => api.deck(id) });
@@ -57,30 +59,30 @@ export function DeckLayout() {
   return (
     <section>
       <p>
-        <NavLink to="/decks">← Decks</NavLink>
+        <NavLink to="/decks">{t("deck.back")}</NavLink>
       </p>
       <div className="title-row">
         <h1>{d.name}</h1>
-        {d.needs_sync && <Badge kind="sync">needs sync</Badge>}
+        {d.needs_sync && <Badge kind="sync">{t("badge.needsSync")}</Badge>}
       </div>
       {d.description && <p className="muted">{d.description}</p>}
 
       <div className="stats-row">
-        <Stat label="notes" value={d.counts.notes} />
-        <Stat label="active cards" value={d.counts.active} />
-        <Stat label="due now" value={d.counts.due_now} />
-        <Stat label="new" value={d.counts.new} />
-        <Stat label="drafts" value={d.counts.drafts} />
+        <Stat label={t("deck.notes")} value={d.counts.notes} />
+        <Stat label={t("deck.activeCards")} value={d.counts.active} />
+        <Stat label={t("deck.dueNow")} value={d.counts.due_now} />
+        <Stat label={t("deck.new")} value={d.counts.new} />
+        <Stat label={t("deck.drafts")} value={d.counts.drafts} />
       </div>
 
-      <nav className="tabs" aria-label="Deck sections">
+      <nav className="tabs" aria-label={t("deck.sections")}>
         <NavLink to="" end>
-          Overview
+          {t("deck.tabOverview")}
         </NavLink>
-        <NavLink to="cards">Cards</NavLink>
-        <NavLink to="drafts">Drafts{d.counts.drafts > 0 ? ` (${d.counts.drafts})` : ""}</NavLink>
-        <NavLink to="sources">Sources</NavLink>
-        <NavLink to="settings">Settings</NavLink>
+        <NavLink to="cards">{t("deck.tabCards")}</NavLink>
+        <NavLink to="drafts">{d.counts.drafts > 0 ? t("deck.tabDraftsCount", { n: d.counts.drafts }) : t("deck.tabDrafts")}</NavLink>
+        <NavLink to="sources">{t("deck.tabSources")}</NavLink>
+        <NavLink to="settings">{t("deck.tabSettings")}</NavLink>
       </nav>
 
       <Outlet context={context} />

@@ -3,12 +3,14 @@ import { useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../api";
 import { Badge, ErrorBox, Loading } from "../../components/ui";
+import { useT } from "../../i18n";
 import { timeAgo } from "../../lib/format";
 import type { DeckNote, Source } from "../../types";
 import { useDeck } from "./DeckLayout";
 
 /** Deck sources tab: each Obsidian source (note/folder) expands to the notes it covers. */
 export function DeckSources() {
+  const { t } = useT();
   const { id = "" } = useParams();
   const { deck: d } = useDeck();
   const qc = useQueryClient();
@@ -44,7 +46,7 @@ export function DeckSources() {
     <>
       <ErrorBox error={removeSource.error} />
       {sources.data.length === 0 && (
-        <p className="muted">No sources. In Obsidian, right-click a note or folder → Add to ofs deck… and pick “{d.name}”.</p>
+        <p className="muted">{t("sources.none", { deck: d.name })}</p>
       )}
       <ul className="plain-list source-list">
         {sources.data.map((s) => {
@@ -57,18 +59,18 @@ export function DeckSources() {
                   <span className="caret" aria-hidden>
                     ›
                   </span>
-                  <Badge kind={s.kind}>{s.kind}</Badge> {s.vault_name}/{s.path || "(whole vault)"}
-                  <span className="muted small"> · {covered.length} {covered.length === 1 ? "note" : "notes"}</span>
+                  <Badge kind={s.kind}>{t(`kind.${s.kind}`)}</Badge> {s.vault_name}/{s.path || t("overview.wholeVault")}
+                  <span className="muted small"> · {t("common.notes", { n: covered.length })}</span>
                 </button>
                 <button
                   type="button"
                   className="small danger-text"
                   onClick={() => {
-                    if (confirm(`Remove ${s.path || "the whole vault"} from this deck? Cards from notes it no longer covers will be archived on the next sync.`))
+                    if (confirm(t("sources.confirmRemove", { path: s.path || t("sources.wholeVault") })))
                       removeSource.mutate(s.id);
                   }}
                 >
-                  Remove
+                  {t("common.remove")}
                 </button>
               </div>
               {expanded && <NoteList notes={covered} source={s} />}
@@ -82,8 +84,8 @@ export function DeckSources() {
                 <span className="caret" aria-hidden>
                   ›
                 </span>
-                Other notes
-                <span className="muted small"> · {orphans.length} no longer covered by a source</span>
+                {t("sources.other")}
+                <span className="muted small"> · {t("sources.otherCount", { n: orphans.length })}</span>
               </button>
             </div>
             {open.has("") && <NoteList notes={orphans} />}
@@ -100,7 +102,8 @@ export function DeckSources() {
  * @param source the source they belong to; folder paths are shown relative to it.
  */
 function NoteList({ notes, source }: { notes: DeckNote[]; source?: Source }) {
-  if (notes.length === 0) return <p className="muted small note-list-empty">No notes uploaded yet. Open Obsidian with the ofs plugin enabled.</p>;
+  const { t, locale } = useT();
+  if (notes.length === 0) return <p className="muted small note-list-empty">{t("sources.noNotes")}</p>;
   const prefix = source?.kind === "folder" && source.path ? `${source.path}/` : "";
   return (
     <ul className="plain-list note-list">
@@ -110,11 +113,9 @@ function NoteList({ notes, source }: { notes: DeckNote[]; source?: Source }) {
             {prefix && n.path.startsWith(prefix) ? n.path.slice(prefix.length) : n.path}
           </span>
           <span className="row small">
-            <Badge kind={n.status}>{n.status}</Badge>
-            <span>
-              {n.cards} {n.cards === 1 ? "card" : "cards"}
-            </span>
-            <span className="muted">{timeAgo(n.updated_at)}</span>
+            <Badge kind={n.status}>{t(`noteStatus.${n.status}`)}</Badge>
+            <span>{t("common.cards", { n: n.cards })}</span>
+            <span className="muted">{timeAgo(n.updated_at, new Date(), t, locale)}</span>
           </span>
         </li>
       ))}

@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { useT } from "../i18n";
 import type { Rating, ReviewMode } from "../types";
 
 /**
@@ -9,12 +10,14 @@ import type { Rating, ReviewMode } from "../types";
  * @param size rendered width/height in px (large rings get a bigger label).
  */
 export function TodayRing({ done, left, size = 40 }: { done: number; left: number; size?: number }) {
+  const { t } = useT();
   const total = done + left;
   const pct = total === 0 ? 1 : done / total;
+  const label = t("ring.label", { done, total });
   const r = 15;
   const c = 2 * Math.PI * r;
   return (
-    <div className={`today-ring${size > 60 ? " today-ring-lg" : ""}`} role="img" aria-label={`Today: ${done} of ${total} reviewed`} title={`Today: ${done} of ${total} reviewed`}>
+    <div className={`today-ring${size > 60 ? " today-ring-lg" : ""}`} role="img" aria-label={label} title={label}>
       <svg viewBox="0 0 36 36" width={size} height={size} aria-hidden>
         <circle className="ring-track" cx="18" cy="18" r={r} />
         <circle
@@ -41,16 +44,17 @@ export function TodayRing({ done, left, size = 40 }: { done: number; left: numbe
  * @param rem cards left per queue.
  */
 export function QueueCounts({ rem }: { rem: { new: number; learning: number; review: number } }) {
+  const { t } = useT();
   return (
-    <div className="review-counts" aria-label="remaining today">
+    <div className="review-counts" aria-label={t("review.remainingAria")}>
       <span className="count count-new">
-        <strong>{rem.new}</strong> new
+        <strong>{rem.new}</strong> {t("review.countNew")}
       </span>
       <span className="count count-learning">
-        <strong>{rem.learning}</strong> learning
+        <strong>{rem.learning}</strong> {t("review.countLearning")}
       </span>
       <span className="count count-review">
-        <strong>{rem.review}</strong> due
+        <strong>{rem.review}</strong> {t("review.countDue")}
       </span>
     </div>
   );
@@ -62,11 +66,11 @@ export type SessionTally = Record<Rating, number>;
 /** An empty tally. */
 export const emptyTally = (): SessionTally => ({ 1: 0, 2: 0, 3: 0, 4: 0 });
 
-const SEGMENTS: { r: Rating; label: string; cls: string }[] = [
-  { r: 1, label: "Again", cls: "again" },
-  { r: 2, label: "Hard", cls: "hard" },
-  { r: 3, label: "Good", cls: "good" },
-  { r: 4, label: "Easy", cls: "easy" },
+const SEGMENTS: { r: Rating; cls: string }[] = [
+  { r: 1, cls: "again" },
+  { r: 2, cls: "hard" },
+  { r: 3, cls: "good" },
+  { r: 4, cls: "easy" },
 ];
 
 /**
@@ -98,22 +102,23 @@ export function SessionSummary({
   mode: ReviewMode;
   onMode: (m: ReviewMode) => void;
 }) {
+  const { t } = useT();
   const total = tally[1] + tally[2] + tally[3] + tally[4];
   const recalled = total === 0 ? 0 : Math.round(((total - tally[1]) / total) * 100);
   return (
-    <div className="session-summary" aria-label="session summary">
+    <div className="session-summary" aria-label={t("summary.aria")}>
       <div className="summary-stats">
         <div>
           <strong>{total}</strong>
-          <span>cards</span>
+          <span>{t("summary.cards")}</span>
         </div>
         <div>
           <strong>{formatDuration(elapsedMs)}</strong>
-          <span>time</span>
+          <span>{t("summary.time")}</span>
         </div>
         <div>
           <strong>{recalled}%</strong>
-          <span>recalled</span>
+          <span>{t("summary.recalled")}</span>
         </div>
       </div>
       <div className="summary-bar" aria-hidden>
@@ -124,23 +129,23 @@ export function SessionSummary({
       <ul className="summary-legend">
         {SEGMENTS.map((s) => (
           <li key={s.r} className={s.cls}>
-            {s.label} <strong>{tally[s.r]}</strong>
+            {t(`rating.${s.r}`)} <strong>{tally[s.r]}</strong>
           </li>
         ))}
       </ul>
       <div className="row wrap summary-actions">
         {mode !== "deep" && (
           <button type="button" onClick={() => onMode("deep")}>
-            Continue with Deep
+            {t("summary.continueDeep")}
           </button>
         )}
         {mode !== "quick" && (
           <button type="button" onClick={() => onMode("quick")}>
-            Continue with Quick
+            {t("summary.continueQuick")}
           </button>
         )}
         <Link className="button" to="/">
-          Dashboard
+          {t("summary.dashboard")}
         </Link>
       </div>
     </div>

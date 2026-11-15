@@ -4,13 +4,18 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { api } from "../../api";
 import { CardEditor } from "../../components/CardEditor";
 import { Badge, ErrorBox, Loading } from "../../components/ui";
+import { useT } from "../../i18n";
 import { formatInterval } from "../../lib/format";
 import type { Card, CardInput } from "../../types";
 
 const PAGE = 50;
 
+/** Card types offered in the type filter. */
+const CARD_TYPES = ["basic", "cloze", "mcq", "reversed", "challenge"] as const;
+
 /** Deck cards tab: card browser of one deck with filters, search, editing and manual card creation. */
 export function DeckCards() {
+  const { t } = useT();
   const { id: deck = "" } = useParams();
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
@@ -55,20 +60,20 @@ export function DeckCards() {
   return (
     <>
       <div className="filters">
-        <select aria-label="Status" value={status} onChange={(e) => setFilter("status", e.target.value)}>
-          <option value="">Not archived</option>
-          <option value="active">Active</option>
-          <option value="draft">Draft</option>
-          <option value="stale">Stale</option>
-          <option value="archived">Archived</option>
+        <select aria-label={t("cards.status")} value={status} onChange={(e) => setFilter("status", e.target.value)}>
+          <option value="">{t("cards.notArchived")}</option>
+          <option value="active">{t("cards.active")}</option>
+          <option value="draft">{t("cards.draft")}</option>
+          <option value="stale">{t("cards.stale")}</option>
+          <option value="archived">{t("cards.archived")}</option>
         </select>
-        <select aria-label="Type" value={type} onChange={(e) => setFilter("type", e.target.value)}>
-          <option value="">All types</option>
-          <option value="basic">Basic</option>
-          <option value="cloze">Cloze</option>
-          <option value="mcq">Multiple choice</option>
-          <option value="reversed">Reversed</option>
-          <option value="challenge">Challenge</option>
+        <select aria-label={t("cards.type")} value={type} onChange={(e) => setFilter("type", e.target.value)}>
+          <option value="">{t("cards.allTypes")}</option>
+          {CARD_TYPES.map((ct) => (
+            <option key={ct} value={ct}>
+              {t(`type.${ct}`)}
+            </option>
+          ))}
         </select>
         <form
           onSubmit={(e) => {
@@ -76,16 +81,16 @@ export function DeckCards() {
             setFilter("q", String(new FormData(e.currentTarget).get("q") ?? ""));
           }}
         >
-          <input name="q" type="search" placeholder="Search text" defaultValue={q} aria-label="Search" />
+          <input name="q" type="search" placeholder={t("cards.search")} defaultValue={q} aria-label={t("cards.searchAria")} />
         </form>
         <button type="button" onClick={() => setEditing("new")}>
-          New card
+          {t("cards.new")}
         </button>
       </div>
 
       {editing && (
         <div className="panel">
-          <h3>{editing === "new" ? "New card" : "Edit card"}</h3>
+          <h3>{editing === "new" ? t("cards.new") : t("cards.editTitle")}</h3>
           <CardEditor
             initial={editing === "new" ? undefined : editing}
             busy={save.isPending}
@@ -103,14 +108,14 @@ export function DeckCards() {
         <ErrorBox error={cards.error} />
       ) : (
         <>
-          <p className="muted small">{cards.data.total} cards</p>
+          <p className="muted small">{t("cards.total", { n: cards.data.total })}</p>
           <table className="table cards-table">
             <thead>
               <tr>
-                <th>Front</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th>Due</th>
+                <th>{t("cards.colFront")}</th>
+                <th>{t("cards.colType")}</th>
+                <th>{t("cards.colStatus")}</th>
+                <th>{t("cards.colDue")}</th>
                 <th />
               </tr>
             </thead>
@@ -122,33 +127,33 @@ export function DeckCards() {
                     {c.note_path && <div className="muted small">{c.note_path}</div>}
                   </td>
                   <td>
-                    <Badge kind={c.type}>{c.type}</Badge>
+                    <Badge kind={c.type}>{t(`type.${c.type}`)}</Badge>
                   </td>
                   <td>
-                    <Badge kind={c.status}>{c.status}</Badge>
+                    <Badge kind={c.status}>{t(`status.${c.status}`)}</Badge>
                   </td>
-                  <td>{c.status === "active" || c.status === "stale" ? (c.schedule.state === 0 ? "new" : formatInterval(c.schedule.due)) : "–"}</td>
+                  <td>{c.status === "active" || c.status === "stale" ? (c.schedule.state === 0 ? t("cards.dueNew") : formatInterval(c.schedule.due, new Date(), t)) : "–"}</td>
                   <td className="row">
                     <button type="button" className="small" onClick={() => setEditing(c)}>
-                      Edit
+                      {t("common.edit")}
                     </button>
                     {c.status === "archived" ? (
                       <button type="button" className="small" onClick={() => action.mutate({ c, op: "unarchive" })}>
-                        Restore
+                        {t("cards.restore")}
                       </button>
                     ) : (
                       c.status !== "draft" && (
                         <button type="button" className="small" onClick={() => action.mutate({ c, op: "archive" })}>
-                          Archive
+                          {t("cards.archive")}
                         </button>
                       )
                     )}
                     <button
                       type="button"
                       className="small danger-text"
-                      onClick={() => confirm("Delete this card and its review history?") && action.mutate({ c, op: "delete" })}
+                      onClick={() => confirm(t("cards.confirmDelete")) && action.mutate({ c, op: "delete" })}
                     >
-                      Delete
+                      {t("common.delete")}
                     </button>
                   </td>
                 </tr>
@@ -157,10 +162,10 @@ export function DeckCards() {
           </table>
           <div className="row">
             <button type="button" disabled={offset === 0} onClick={() => setFilter("offset", String(Math.max(0, offset - PAGE)))}>
-              Previous
+              {t("common.previous")}
             </button>
             <button type="button" disabled={offset + PAGE >= cards.data.total} onClick={() => setFilter("offset", String(offset + PAGE))}>
-              Next
+              {t("common.next")}
             </button>
           </div>
         </>

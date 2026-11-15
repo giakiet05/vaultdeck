@@ -1,12 +1,40 @@
+import { useT } from "../i18n";
+import type { MessageKey } from "../i18n";
 import type { CardType, DeckOverrides, GenerationOptions } from "../types";
 
-const CARD_TYPES: { key: CardType; label: string }[] = [
-  { key: "basic", label: "Basic Q/A" },
-  { key: "cloze", label: "Cloze" },
-  { key: "mcq", label: "Multiple choice" },
-  { key: "reversed", label: "Reversed" },
-  { key: "challenge", label: "Challenge (written, LLM-graded)" },
+const CARD_TYPES: { key: CardType; label: MessageKey }[] = [
+  { key: "basic", label: "opt.basicQA" },
+  { key: "cloze", label: "type.cloze" },
+  { key: "mcq", label: "type.mcq" },
+  { key: "reversed", label: "type.reversed" },
+  { key: "challenge", label: "opt.challengeGraded" },
 ];
+
+/** Generation options edited with a select. */
+type SelectField = "difficulty" | "density" | "language" | "answer_length";
+
+/** Choices of each select field: value and label key. */
+const SELECTS: Record<SelectField, readonly (readonly [string, MessageKey])[]> = {
+  difficulty: [
+    ["recall", "opt.recall"],
+    ["understanding", "opt.understanding"],
+    ["application", "opt.application"],
+  ],
+  density: [
+    ["low", "opt.low"],
+    ["medium", "opt.medium"],
+    ["high", "opt.high"],
+  ],
+  language: [
+    ["source", "opt.sameAsNote"],
+    ["en", "opt.english"],
+    ["vi", "opt.vietnamese"],
+  ],
+  answer_length: [
+    ["short", "opt.short"],
+    ["detailed", "opt.detailed"],
+  ],
+};
 
 /** Props of OptionsForm. */
 export interface OptionsFormProps {
@@ -25,6 +53,7 @@ export interface OptionsFormProps {
  * which removes it from the overrides so the global value applies.
  */
 export function OptionsForm({ value, inherited, onChange, deckMode }: OptionsFormProps) {
+  const { t } = useT();
   const set = <K extends keyof DeckOverrides>(k: K, v: DeckOverrides[K] | undefined) => {
     const next: DeckOverrides = { ...(value as DeckOverrides) };
     if (v === undefined) delete next[k];
@@ -32,22 +61,25 @@ export function OptionsForm({ value, inherited, onChange, deckMode }: OptionsFor
     onChange(next);
   };
 
+  /** Translated label of the inherited (global) value of a select field. */
+  const inheritedLabel = (k: SelectField): string => {
+    const v = inherited?.[k];
+    const opt = SELECTS[k].find(([o]) => o === v);
+    return opt ? t(opt[1]) : String(v ?? "");
+  };
+
   /** Renders a select with an optional "inherit" choice. */
-  const select = <K extends "difficulty" | "density" | "language" | "answer_length">(
-    k: K,
-    label: string,
-    opts: [NonNullable<DeckOverrides[K]>, string][],
-  ) => (
+  const select = <K extends SelectField>(k: K, label: string, opts: readonly (readonly [string, MessageKey])[]) => (
     <label>
       {label}
       <select
         value={(value[k] as string | undefined) ?? ""}
         onChange={(e) => set(k, (e.target.value || undefined) as DeckOverrides[K])}
       >
-        {deckMode && <option value="">Inherit ({String(inherited?.[k] ?? "")})</option>}
+        {deckMode && <option value="">{t("opt.inherit", { value: inheritedLabel(k) })}</option>}
         {opts.map(([v, l]) => (
           <option key={v} value={v}>
-            {l}
+            {t(l)}
           </option>
         ))}
       </select>
@@ -62,9 +94,9 @@ export function OptionsForm({ value, inherited, onChange, deckMode }: OptionsFor
         value={value[k] === undefined ? "" : value[k] ? "yes" : "no"}
         onChange={(e) => set(k, e.target.value === "" ? undefined : e.target.value === "yes")}
       >
-        {deckMode && <option value="">Inherit ({inherited?.[k] ? "yes" : "no"})</option>}
-        <option value="yes">Yes</option>
-        <option value="no">No</option>
+        {deckMode && <option value="">{t("opt.inherit", { value: inherited?.[k] ? t("common.yes") : t("common.no") })}</option>}
+        <option value="yes">{t("common.yes")}</option>
+        <option value="no">{t("common.no")}</option>
       </select>
     </label>
   );
@@ -77,7 +109,7 @@ export function OptionsForm({ value, inherited, onChange, deckMode }: OptionsFor
         type="number"
         min={0}
         max={max}
-        placeholder={deckMode ? `Inherit (${inherited?.[k] ?? ""})` : undefined}
+        placeholder={deckMode ? t("opt.inherit", { value: String(inherited?.[k] ?? "") }) : undefined}
         value={value[k] ?? ""}
         onChange={(e) => set(k, e.target.value === "" ? undefined : Number(e.target.value))}
       />
@@ -90,7 +122,7 @@ export function OptionsForm({ value, inherited, onChange, deckMode }: OptionsFor
   return (
     <div className="options-form">
       <fieldset>
-        <legend>Card types (relative weights)</legend>
+        <legend>{t("opt.cardTypes")}</legend>
         {deckMode && (
           <label className="inline">
             <input
@@ -98,13 +130,13 @@ export function OptionsForm({ value, inherited, onChange, deckMode }: OptionsFor
               checked={inheritTypes}
               onChange={(e) => set("card_types", e.target.checked ? undefined : { ...(inherited?.card_types ?? {}) })}
             />
-            Inherit global mix
+            {t("opt.inheritMix")}
           </label>
         )}
         <div className="grid4">
           {CARD_TYPES.map(({ key, label }) => (
             <label key={key}>
-              {label}
+              {t(label)}
               <input
                 type="number"
                 min={0}
@@ -118,37 +150,22 @@ export function OptionsForm({ value, inherited, onChange, deckMode }: OptionsFor
         </div>
       </fieldset>
       <div className="grid2">
-        {select("difficulty", "Difficulty", [
-          ["recall", "Recall (facts, terms)"],
-          ["understanding", "Understanding (why/how)"],
-          ["application", "Application (scenarios)"],
-        ])}
-        {select("density", "Density", [
-          ["low", "Low (~2 per 500 words)"],
-          ["medium", "Medium (~4 per 500 words)"],
-          ["high", "High (~7 per 500 words)"],
-        ])}
-        {select("language", "Card language", [
-          ["source", "Same as note"],
-          ["en", "English"],
-          ["vi", "Vietnamese"],
-        ])}
-        {select("answer_length", "Answer length", [
-          ["short", "Short"],
-          ["detailed", "Detailed"],
-        ])}
-        {num("max_cards_per_note", "Max cards per note", 100)}
-        {toggle("variation", "Question variations")}
-        {toggle("include_code", "Cards about code")}
-        {toggle("auto_tags", "Auto tags")}
-        {deckMode && num("new_per_day", "New cards per day", 9999)}
-        {deckMode && num("reviews_per_day", "Reviews per day", 99999)}
+        {select("difficulty", t("opt.difficulty"), SELECTS.difficulty)}
+        {select("density", t("opt.density"), SELECTS.density)}
+        {select("language", t("opt.language"), SELECTS.language)}
+        {select("answer_length", t("opt.answerLength"), SELECTS.answer_length)}
+        {num("max_cards_per_note", t("opt.maxCards"), 100)}
+        {toggle("variation", t("opt.variation"))}
+        {toggle("include_code", t("opt.includeCode"))}
+        {toggle("auto_tags", t("opt.autoTags"))}
+        {deckMode && num("new_per_day", t("opt.newPerDay"), 9999)}
+        {deckMode && num("reviews_per_day", t("opt.reviewsPerDay"), 99999)}
       </div>
       <label>
-        Custom instructions
+        {t("opt.custom")}
         <textarea
           rows={3}
-          placeholder={deckMode ? inherited?.custom_instructions || "Inherit (none)" : "e.g. focus on edge cases and gotchas"}
+          placeholder={deckMode ? inherited?.custom_instructions || t("opt.inheritNone") : t("opt.customPlaceholder")}
           value={value.custom_instructions ?? ""}
           onChange={(e) => set("custom_instructions", deckMode && e.target.value === "" ? undefined : e.target.value)}
         />

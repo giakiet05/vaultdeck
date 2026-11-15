@@ -54,6 +54,8 @@ export interface Deck {
   description: string;
   options: DeckOverrides;
   needs_sync: boolean;
+  /** Created by the development mock-data tool. */
+  is_mock: boolean;
   created_at: string;
   updated_at: string;
   counts: {
@@ -255,4 +257,11 @@ export interface Token {
   created_at: string;
   last_used_at: string | null;
   revoked_at: string | null;
+}
+
+/** Counts of development mock data (GET/POST/DELETE /api/dev/mock). */
+export interface MockSummary {
+  decks: number;
+  cards: number;
+  reviews: number;
 }

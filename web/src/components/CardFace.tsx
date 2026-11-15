@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "../i18n";
 import { Markdown } from "../lib/markdown";
 import { parseCloze } from "../lib/format";
 import type { Card } from "../types";
@@ -16,18 +17,6 @@ export interface CardFaceProps {
   meta?: { deckName?: string };
 }
 
-/** Display names of card types. */
-const TYPE_LABELS: Record<Card["type"], string> = {
-  basic: "Basic",
-  cloze: "Cloze",
-  mcq: "Multiple choice",
-  reversed: "Reversed",
-  challenge: "Challenge",
-};
-
-/** Display names of FSRS states (0 new, 1 learning, 2 review, 3 relearning). */
-const STATE_LABELS = ["New", "Learning", "Review", "Relearning"];
-
 /**
  * Renders a card for review or preview: basic/reversed show front then back,
  * cloze hides its {{deletions}} until revealed, MCQ shows choosable options and
@@ -35,15 +24,18 @@ const STATE_LABELS = ["New", "Learning", "Review", "Relearning"];
  * and key points.
  */
 export function CardFace({ card, front, revealed, onPick, meta }: CardFaceProps) {
+  const { t } = useT();
   const [picked, setPicked] = useState<number | null>(null);
   const question = front ?? card.front;
-  const state = STATE_LABELS[card.schedule.state] ?? "";
+  // FSRS states: 0 new, 1 learning, 2 review, 3 relearning.
+  const st = card.schedule.state;
+  const state = st === 0 || st === 1 || st === 2 || st === 3 ? t(`fsrs.${st}`) : "";
 
   return (
     <article className={`card-face type-${card.type}${revealed ? " is-revealed" : ""}`} aria-live="polite">
       {meta && (
         <header className="card-meta">
-          <span className={`card-type type-${card.type}`}>{TYPE_LABELS[card.type]}</span>
+          <span className={`card-type type-${card.type}`}>{t(`type.${card.type}`)}</span>
           {meta.deckName && <span className="card-deck">{meta.deckName}</span>}
           {state && <span className={`card-state state-${card.schedule.state}`}>{state}</span>}
         </header>
@@ -78,14 +70,14 @@ export function CardFace({ card, front, revealed, onPick, meta }: CardFaceProps)
 
       {revealed && card.back.trim() !== "" && (
         <div className="card-back">
-          {card.type === "challenge" && <h4 className="face-label">Reference answer</h4>}
+          {card.type === "challenge" && <h4 className="face-label">{t("face.reference")}</h4>}
           <Markdown text={card.back} />
         </div>
       )}
 
       {revealed && card.type === "challenge" && (card.data.rubric ?? []).length > 0 && (
         <div className="card-rubric">
-          <h4 className="face-label">Key points</h4>
+          <h4 className="face-label">{t("face.keyPoints")}</h4>
           <ul>
             {(card.data.rubric ?? []).map((p, i) => (
               <li key={i}>{p}</li>
@@ -94,7 +86,7 @@ export function CardFace({ card, front, revealed, onPick, meta }: CardFaceProps)
         </div>
       )}
 
-      {revealed && card.note_path && <p className="source-note">Source note: {card.note_path}</p>}
+      {revealed && card.note_path && <p className="source-note">{t("face.source", { path: card.note_path })}</p>}
     </article>
   );
 }

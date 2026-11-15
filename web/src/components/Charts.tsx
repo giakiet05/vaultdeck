@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import { LOCALES, useT } from "../i18n";
+import type { Lang } from "../i18n";
 import type { DayCount, WeekRetention } from "../types";
 
 /**
@@ -25,18 +27,36 @@ export function isoDay(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-/** Short "Nov 14" label of a YYYY-MM-DD date. */
-export function shortDay(d: string): string {
-  const x = parseDay(d);
-  return `${MONTHS[x.getUTCMonth()]} ${x.getUTCDate()}`;
+/**
+ * Formats a UTC date with Intl in the interface language.
+ *
+ * @param d date (midnight UTC).
+ * @param lang interface language.
+ * @param opts Intl options; the time zone is always UTC.
+ */
+function fmt(d: Date, lang: Lang, opts: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat(LOCALES[lang], { ...opts, timeZone: "UTC" }).format(d);
 }
 
-/** "Thu, Nov 14" label of a YYYY-MM-DD date. */
-export function longDay(d: string): string {
-  return `${WEEKDAYS[parseDay(d).getUTCDay()]}, ${shortDay(d)}`;
+/**
+ * Compact month label for the heatmap. Vietnamese Intl gives "Tháng 12", too wide for
+ * one heatmap column group, so it uses the common short form "thg 12" instead.
+ *
+ * @param d any date in the month (UTC).
+ * @param lang interface language.
+ */
+export function monthLabel(d: Date, lang: Lang): string {
+  return lang === "vi" ? `thg ${d.getUTCMonth() + 1}` : fmt(d, lang, { month: "short" });
+}
+
+/** Short "Nov 14" (vi: "14 thg 11") label of a YYYY-MM-DD date. */
+export function shortDay(d: string, lang: Lang = "en"): string {
+  return fmt(parseDay(d), lang, { month: "short", day: "numeric" });
+}
+
+/** "Sat, Nov 14" (vi: "Th 7, 14 thg 11") label of a YYYY-MM-DD date. */
+export function longDay(d: string, lang: Lang = "en"): string {
+  return fmt(parseDay(d), lang, { weekday: "short", month: "short", day: "numeric" });
 }
 
 /**
@@ -64,6 +84,7 @@ const HEAT_TOP = 14;
  * @param today current review day (YYYY-MM-DD).
  */
 export function Heatmap({ history, today }: { history: DayCount[]; today: string }) {
+  const { t, lang } = useT();
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = scroller.current;
@@ -86,7 +107,7 @@ export function Heatmap({ history, today }: { history: DayCount[]; today: string
       if (w > 0 || monday.getUTCDate() <= 7) {
         months.push(
           <text key={`m${w}`} x={HEAT_LEFT + w * STEP} y={10} className="heat-text">
-            {MONTHS[monday.getUTCMonth()]}
+            {monthLabel(monday, lang)}
           </text>,
         );
       }
@@ -107,7 +128,7 @@ export function Heatmap({ history, today }: { history: DayCount[]; today: string
           rx={2}
           className={`heat-cell heat-${heatLevel(n, max)}${key === today ? " heat-today" : ""}`}
         >
-          <title>{`${longDay(key)}: ${n} review${n === 1 ? "" : "s"}`}</title>
+          <title>{t("chart.heatTitle", { day: longDay(key, lang), n })}</title>
         </rect>,
       );
     }
@@ -123,11 +144,11 @@ export function Heatmap({ history, today }: { history: DayCount[]; today: string
           viewBox={`0 0 ${width} ${height}`}
           className="heatmap-svg"
           role="img"
-          aria-label={`Review activity: ${activeDays} active days in the last year`}
+          aria-label={t("chart.activityAria", { n: activeDays })}
         >
           {months}
-          {["Mon", "Wed", "Fri"].map((l, i) => (
-            <text key={l} x={0} y={HEAT_TOP + (i * 2 + 1) * STEP - 2} className="heat-text">
+          {[t("chart.mon"), t("chart.wed"), t("chart.fri")].map((l, i) => (
+            <text key={i} x={0} y={HEAT_TOP + (i * 2 + 1) * STEP - 2} className="heat-text">
               {l}
             </text>
           ))}
@@ -135,11 +156,11 @@ export function Heatmap({ history, today }: { history: DayCount[]; today: string
         </svg>
       </div>
       <div className="heat-legend" aria-hidden>
-        <span>Less</span>
+        <span>{t("chart.less")}</span>
         {[0, 1, 2, 3, 4].map((l) => (
           <span key={l} className={`heat-swatch heat-${l}`} />
         ))}
-        <span>More</span>
+        <span>{t("chart.more")}</span>
       </div>
     </div>
   );
@@ -271,6 +292,7 @@ export function ColumnChart({ columns, ariaLabel, showValues = false }: { column
  * @param target desired retention (0-1).
  */
 export function RetentionChart({ weeks, target }: { weeks: WeekRetention[]; target: number }) {
+  const { t, lang } = useT();
   const W = 320;
   const H = 140;
   const pad = { l: 34, r: 10, t: 10, b: 22 };
@@ -283,7 +305,7 @@ export function RetentionChart({ weeks, target }: { weeks: WeekRetention[]; targ
   const pct = (v: number) => `${Math.round(v * 100)}%`;
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="line-svg" role="img" aria-label={`Weekly retention, target ${pct(target)}`}>
+    <svg viewBox={`0 0 ${W} ${H}`} className="line-svg" role="img" aria-label={t("chart.retentionAria", { target: pct(target) })}>
       {ticks.map((t) => (
         <g key={t}>
           <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} className="grid-line" />
@@ -294,22 +316,22 @@ export function RetentionChart({ weeks, target }: { weeks: WeekRetention[]; targ
       ))}
       <line x1={pad.l} x2={W - pad.r} y1={y(target)} y2={y(target)} className="target-line" />
       <text x={W - pad.r} y={y(target) - 4} className="axis-text target-text" textAnchor="end">
-        target {pct(target)}
+        {t("chart.target", { target: pct(target) })}
       </text>
       {weeks.length > 1 && <polyline points={weeks.map((w, i) => `${x(i)},${y(w.rate)}`).join(" ")} className="line-path" />}
       {weeks.map((w, i) => (
         <circle key={w.week} cx={x(i)} cy={y(w.rate)} r={3.5} className={`line-dot${w.rate < target ? " below" : ""}`}>
-          <title>{`Week of ${shortDay(w.week)}: ${pct(w.rate)} of ${w.reviews} reviews`}</title>
+          <title>{t("chart.weekTitle", { week: shortDay(w.week, lang), pct: pct(w.rate), n: w.reviews })}</title>
         </circle>
       ))}
       {weeks.length > 0 && (
         <>
           <text x={x(0)} y={H - 6} className="axis-text" textAnchor={weeks.length === 1 ? "middle" : "start"}>
-            {shortDay(weeks[0]!.week)}
+            {shortDay(weeks[0]!.week, lang)}
           </text>
           {weeks.length > 1 && (
             <text x={x(weeks.length - 1)} y={H - 6} className="axis-text" textAnchor="end">
-              {shortDay(weeks[weeks.length - 1]!.week)}
+              {shortDay(weeks[weeks.length - 1]!.week, lang)}
             </text>
           )}
         </>

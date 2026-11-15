@@ -4,10 +4,8 @@ export type ThemePref = "system" | "light" | "dark";
 /** localStorage key of the per-device theme preference. */
 export const THEME_KEY = "ofs.theme";
 
-const ORDER: ThemePref[] = ["system", "light", "dark"];
-
-/** Human label of a preference. */
-export const THEME_LABEL: Record<ThemePref, string> = { system: "System", light: "Light", dark: "Dark" };
+/** Preferences in the order the Settings dropdown lists them. */
+export const THEMES: readonly ThemePref[] = ["system", "light", "dark"];
 
 /**
  * Narrows an arbitrary stored value to a preference.
@@ -59,13 +57,4 @@ export function applyTheme(pref: ThemePref): void {
   } else {
     root.dataset.theme = pref;
   }
-}
-
-/**
- * Next preference in the System, Light, Dark cycle.
- *
- * @param pref current preference.
- */
-export function nextTheme(pref: ThemePref): ThemePref {
-  return ORDER[(ORDER.indexOf(pref) + 1) % ORDER.length]!;
 }

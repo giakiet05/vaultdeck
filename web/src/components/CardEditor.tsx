@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useT } from "../i18n";
 import type { Card, CardInput, CardType } from "../types";
 
 /** Props of CardEditor. */
@@ -52,6 +53,7 @@ export function toInput(s: {
 
 /** Form for creating or editing a card. */
 export function CardEditor({ initial, onSave, onCancel, busy }: CardEditorProps) {
+  const { t } = useT();
   const [type, setType] = useState<CardType>(initial?.type ?? "basic");
   const [front, setFront] = useState(initial?.front ?? "");
   const [back, setBack] = useState(initial?.back ?? "");
@@ -69,27 +71,27 @@ export function CardEditor({ initial, onSave, onCancel, busy }: CardEditorProps)
       }}
     >
       <label>
-        Type
+        {t("editor.type")}
         <select value={type} onChange={(e) => setType(e.target.value as CardType)}>
-          <option value="basic">Basic</option>
-          <option value="cloze">Cloze</option>
-          <option value="mcq">Multiple choice</option>
-          <option value="reversed">Reversed</option>
-          <option value="challenge">Challenge (written answer)</option>
+          <option value="basic">{t("type.basic")}</option>
+          <option value="cloze">{t("type.cloze")}</option>
+          <option value="mcq">{t("type.mcq")}</option>
+          <option value="reversed">{t("type.reversed")}</option>
+          <option value="challenge">{t("editor.challengeType")}</option>
         </select>
       </label>
       <label>
-        {type === "cloze" ? "Text (wrap hidden parts in {{…}})" : type === "reversed" ? "Term" : "Question"}
+        {type === "cloze" ? t("editor.clozeText") : type === "reversed" ? t("editor.term") : t("editor.question")}
         <textarea value={front} onChange={(e) => setFront(e.target.value)} rows={3} required />
       </label>
       {type === "mcq" && (
         <>
           <label>
-            Options (one per line)
+            {t("editor.options")}
             <textarea value={options} onChange={(e) => setOptions(e.target.value)} rows={4} />
           </label>
           <label>
-            Correct option (1 = first)
+            {t("editor.correct")}
             <input
               type="number"
               min={1}
@@ -102,32 +104,32 @@ export function CardEditor({ initial, onSave, onCancel, busy }: CardEditorProps)
       )}
       <label>
         {type === "cloze"
-          ? "Extra context (optional)"
+          ? t("editor.context")
           : type === "mcq"
-            ? "Explanation"
+            ? t("editor.explanation")
             : type === "reversed"
-              ? "Definition"
+              ? t("editor.definition")
               : type === "challenge"
-                ? "Reference answer"
-                : "Answer"}
+                ? t("editor.reference")
+                : t("editor.answer")}
         <textarea value={back} onChange={(e) => setBack(e.target.value)} rows={type === "challenge" ? 5 : 3} />
       </label>
       {type === "challenge" && (
         <label>
-          Key points the answer must cover (2-6, one per line)
+          {t("editor.rubric")}
           <textarea value={rubric} onChange={(e) => setRubric(e.target.value)} rows={4} />
         </label>
       )}
       <label>
-        Tags (comma separated)
+        {t("editor.tags")}
         <input value={tags} onChange={(e) => setTags(e.target.value)} />
       </label>
       <div className="row">
         <button type="submit" className="primary" disabled={busy}>
-          Save
+          {t("common.save")}
         </button>
         <button type="button" onClick={onCancel} disabled={busy}>
-          Cancel
+          {t("common.cancel")}
         </button>
       </div>
     </form>

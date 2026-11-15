@@ -7,7 +7,12 @@ import { formatDuration } from "../components/ReviewWidgets";
 import { classifyGesture } from "./swipe";
 import { addDays, heatLevel, isoDay, longDay, parseDay } from "../components/Charts";
 import { heavyDay } from "../pages/Dashboard";
-import { applyTheme, loadTheme, nextTheme, parseTheme, saveTheme, THEME_KEY } from "./theme";
+import { en } from "../i18n/en";
+import { vi } from "../i18n/vi";
+import { pickLang, translate } from "../i18n";
+import type { MessageKey } from "../i18n";
+import { monthLabel, shortDay as shortDayFor } from "../components/Charts";
+import { applyTheme, loadTheme, parseTheme, saveTheme, THEME_KEY } from "./theme";
 
 describe("formatInterval", () => {
   const now = new Date("2026-11-13T00:00:00Z");
@@ -128,12 +133,6 @@ describe("chart helpers", () => {
 });
 
 describe("theme", () => {
-  it("cycles System, Light, Dark", () => {
-    expect(nextTheme("system")).toBe("light");
-    expect(nextTheme("light")).toBe("dark");
-    expect(nextTheme("dark")).toBe("system");
-  });
-
   it("treats unknown stored values as system", () => {
     expect(parseTheme(null)).toBe("system");
     expect(parseTheme("purple")).toBe("system");
@@ -149,5 +148,43 @@ describe("theme", () => {
     expect(localStorage.getItem(THEME_KEY)).toBeNull();
     applyTheme("system");
     expect(document.documentElement.dataset.theme).toBeUndefined();
+  });
+});
+
+describe("i18n", () => {
+  // Distinct placeholder names; English plural forms repeat {n} in both halves.
+  const placeholders = (msg: string) => [...new Set([...msg.matchAll(/\{(\w+)\}/g)].map((m) => m[1]))].sort();
+
+  it("translates every key with the same placeholders and plural shape", () => {
+    for (const key of Object.keys(en) as MessageKey[]) {
+      expect(vi[key].trim(), key).not.toBe("");
+      expect(placeholders(vi[key]), key).toEqual(placeholders(en[key]));
+    }
+  });
+
+  it("picks plural forms, fills placeholders and keeps literal braces", () => {
+    expect(translate("en", "dash.left", { n: 1 })).toBe("1 card left today");
+    expect(translate("en", "dash.left", { n: 3 })).toBe("3 cards left today");
+    expect(translate("vi", "dash.left", { n: 3 })).toBe("Còn 3 thẻ hôm nay");
+    expect(translate("en", "editor.clozeText")).toBe("Text (wrap hidden parts in {{…}})");
+    expect(translate("en", "dev.summary", { decks: 3 })).toBe("Mock data: 3 decks, {cards} cards, {reviews} reviews.");
+  });
+
+  it("chooses the saved language, then the browser language", () => {
+    expect(pickLang("vi", "en-US")).toBe("vi");
+    expect(pickLang(null, "vi-VN")).toBe("vi");
+    expect(pickLang("fr", "en-GB")).toBe("en");
+    expect(pickLang(null, undefined)).toBe("en");
+  });
+
+  it("formats intervals, relative times and dates in Vietnamese", () => {
+    const vt = (k: MessageKey, v?: Record<string, string | number>) => translate("vi", k, v);
+    const now = new Date("2026-11-13T00:00:00Z");
+    expect(formatInterval(new Date(now.getTime() + 3 * 3600_000), now, vt)).toBe("3 giờ");
+    expect(timeAgo(new Date(now.getTime() - 2 * 86_400_000).toISOString(), now, vt)).toBe("2 ngày trước");
+    expect(shortDayFor("2026-11-14", "vi")).toContain("14");
+    expect(shortDayFor("2026-11-14", "vi")).not.toContain("Nov");
+    expect(monthLabel(parseDay("2026-12-01"), "vi")).toBe("thg 12");
+    expect(monthLabel(parseDay("2026-12-01"), "en")).toBe("Dec");
   });
 });

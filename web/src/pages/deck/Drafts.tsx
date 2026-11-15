@@ -5,10 +5,12 @@ import { api } from "../../api";
 import { CardEditor } from "../../components/CardEditor";
 import { CardFace } from "../../components/CardFace";
 import { Badge, ErrorBox, Loading } from "../../components/ui";
+import { useT } from "../../i18n";
 import type { Card, CardInput } from "../../types";
 
 /** Deck drafts tab: AI-generated drafts for editing, approval or rejection. */
 export function DeckDrafts() {
+  const { t } = useT();
   const { id = "" } = useParams();
   const qc = useQueryClient();
   const drafts = useQuery({
@@ -28,7 +30,7 @@ export function DeckDrafts() {
   const approve = useMutation({ mutationFn: (ids?: string[]) => api.approveDrafts(id, ids), onSuccess: refresh });
   const reject = useMutation({ mutationFn: (ids?: string[]) => api.rejectDrafts(id, ids), onSuccess: refresh });
 
-  if (drafts.isPending) return <Loading what="Loading drafts" />;
+  if (drafts.isPending) return <Loading what={t("drafts.loading")} />;
   if (drafts.isError) return <ErrorBox error={drafts.error} />;
   const cards = drafts.data.cards;
   const ids = [...selected];
@@ -36,38 +38,39 @@ export function DeckDrafts() {
   // Group cards by source note so related drafts are reviewed together.
   const groups = new Map<string, Card[]>();
   for (const c of cards) {
-    const k = c.note_path ?? "(manual)";
+    const k = c.note_path ?? t("drafts.manual");
     groups.set(k, [...(groups.get(k) ?? []), c]);
   }
 
   return (
     <>
-      <h2>Drafts ({cards.length})</h2>
+      <h2>{t("drafts.title", { n: cards.length })}</h2>
       {cards.length === 0 ? (
-        <p className="muted">No drafts. Press Sync on the Overview tab after adding or editing notes.</p>
+        <p className="muted">{t("drafts.empty")}</p>
       ) : (
         <div className="row wrap sticky-actions">
           <button type="button" className="primary" disabled={approve.isPending} onClick={() => approve.mutate(undefined)}>
-            Approve all
+            {t("drafts.approveAll")}
           </button>
           <button type="button" disabled={ids.length === 0 || approve.isPending} onClick={() => approve.mutate(ids)}>
-            Approve selected ({ids.length})
+            {t("drafts.approveSelected", { n: ids.length })}
           </button>
           <button type="button" disabled={ids.length === 0 || reject.isPending} onClick={() => reject.mutate(ids)}>
-            Reject selected
+            {t("drafts.rejectSelected")}
           </button>
           <button
             type="button"
             className="danger-text"
             disabled={reject.isPending}
-            onClick={() => confirm("Delete every draft of this deck?") && reject.mutate(undefined)}
+            onClick={() => confirm(t("drafts.confirmRejectAll")) && reject.mutate(undefined)}
           >
-            Reject all
+            {t("drafts.rejectAll")}
           </button>
           {approve.data && (
             <span className="ok small">
-              Approved {approve.data.approved}
-              {approve.data.archived > 0 ? `, archived ${approve.data.archived} outdated` : ""}.
+              {approve.data.archived > 0
+                ? t("drafts.approvedArchived", { n: approve.data.approved, archived: approve.data.archived })
+                : t("drafts.approved", { n: approve.data.approved })}
             </span>
           )}
         </div>
@@ -99,6 +102,7 @@ export function DeckDrafts() {
 
 /** One draft with inline edit, regenerate and reject. */
 function DraftItem({ card, checked, onToggle, onChanged }: { card: Card; checked: boolean; onToggle: () => void; onChanged: () => void }) {
+  const { t } = useT();
   const [editing, setEditing] = useState(false);
   const save = useMutation({
     mutationFn: (input: CardInput) => api.updateCard(card.id, input),
@@ -114,18 +118,18 @@ function DraftItem({ card, checked, onToggle, onChanged }: { card: Card; checked
     <div className={`draft ${checked ? "selected" : ""}`}>
       <div className="draft-head">
         <label className="inline">
-          <input type="checkbox" checked={checked} onChange={onToggle} /> <Badge kind={card.type}>{card.type}</Badge>
-          {card.data.reversed && <Badge kind="muted">reverse side</Badge>}
+          <input type="checkbox" checked={checked} onChange={onToggle} /> <Badge kind={card.type}>{t(`type.${card.type}`)}</Badge>
+          {card.data.reversed && <Badge kind="muted">{t("drafts.reverseSide")}</Badge>}
         </label>
         <span className="row">
           <button type="button" className="small" onClick={() => setEditing(!editing)}>
-            {editing ? "Close" : "Edit"}
+            {editing ? t("common.close") : t("common.edit")}
           </button>
           <button type="button" className="small" disabled={regen.isPending} onClick={() => regen.mutate()}>
-            {regen.isPending ? "Regenerating…" : "Regenerate"}
+            {regen.isPending ? t("drafts.regenerating") : t("drafts.regenerate")}
           </button>
           <button type="button" className="small danger-text" disabled={del.isPending} onClick={() => del.mutate()}>
-            Reject
+            {t("drafts.reject")}
           </button>
         </span>
       </div>

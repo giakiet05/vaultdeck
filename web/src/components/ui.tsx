@@ -1,19 +1,26 @@
 import type { ReactNode } from "react";
-import { errorText } from "../api";
+import { ApiError, errorText } from "../api";
+import { isMessageKey, useT } from "../i18n";
 
-/** Inline error box; renders nothing for a null error. */
+/**
+ * Inline error box; renders nothing for a null error. Known server error codes are
+ * shown in the interface language, anything else with the server's own message.
+ */
 export function ErrorBox({ error }: { error: unknown }) {
+  const { t } = useT();
   if (error === null || error === undefined) return null;
+  const key = error instanceof ApiError ? `err.${error.code}` : "";
   return (
     <p className="error" role="alert">
-      {errorText(error)}
+      {isMessageKey(key) ? t(key) : errorText(error)}
     </p>
   );
 }
 
-/** Loading placeholder. */
-export function Loading({ what = "Loading" }: { what?: string }) {
-  return <p className="muted">{what}…</p>;
+/** Loading placeholder; what defaults to the translated "Loading". */
+export function Loading({ what }: { what?: string }) {
+  const { t } = useT();
+  return <p className="muted">{what ?? t("common.loading")}…</p>;
 }
 
 /** Small labelled number. */

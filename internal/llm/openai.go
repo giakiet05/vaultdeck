@@ -133,8 +133,12 @@ func (c *OpenAI) Grade(ctx context.Context, req GradeRequest) (GradeResult, erro
 // @param out pointer the JSON content is decoded into.
 // @returns token usage of the successful call.
 func (c *OpenAI) complete(ctx context.Context, system, user, schemaName string, schema map[string]any, out any) (Usage, error) {
+	model := c.model()
+	if override, ok := ctx.Value(modelKey{}).(string); ok && override != "" {
+		model = override
+	}
 	body, err := json.Marshal(chatRequest{
-		Model: c.model(),
+		Model: model,
 		Messages: []chatMessage{
 			{Role: "system", Content: system},
 			{Role: "user", Content: user},
@@ -218,4 +222,12 @@ func truncate(s string, n int) string {
 		return s
 	}
 	return s[:n] + "…"
+}
+
+// modelKey carries an account's effective model without mutable shared client state.
+type modelKey struct{}
+
+// WithModel sets a per-operation model override; an empty value uses the server default.
+func WithModel(ctx context.Context, model string) context.Context {
+	return context.WithValue(ctx, modelKey{}, model)
 }

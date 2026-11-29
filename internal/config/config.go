@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -12,6 +13,13 @@ import (
 
 // Config holds every runtime setting of the ofs server.
 type Config struct {
+	// AppURL is the canonical browser origin used by Google callbacks and CSRF checks.
+	AppURL string
+	// GoogleClientID and GoogleClientSecret configure server-side Google sign-in.
+	GoogleClientID     string
+	GoogleClientSecret string
+	// AllowedEmails restricts this private deployment to explicitly admitted accounts.
+	AllowedEmails []string
 	// Port is the TCP port the HTTP server listens on.
 	Port int
 	// DatabaseURL is the PostgreSQL connection string (pgx format).
@@ -32,7 +40,7 @@ type Config struct {
 	OpenAIModel string
 	// GenerationWorkers is the number of decks generated concurrently.
 	GenerationWorkers int
-	// DevTools enables the mock data endpoints (/api/dev/*); keep it off in production.
+	// DevTools is retained for configuration compatibility; authenticated deployments block mock-data HTTP routes.
 	DevTools bool
 }
 
@@ -46,6 +54,7 @@ type LookupFunc func(key string) (string, bool)
 func Load(lookup LookupFunc) (Config, error) {
 	cfg := Config{
 		Port:              8080,
+		AppURL:            "http://localhost:8080",
 		LogLevel:          slog.LevelInfo,
 		LogFormat:         "json",
 		ShutdownTimeout:   15 * time.Second,
@@ -55,6 +64,27 @@ func Load(lookup LookupFunc) (Config, error) {
 		GenerationWorkers: 2,
 	}
 	var errs []error
+	if v, ok := lookup("APP_URL"); ok && v != "" {
+		cfg.AppURL = strings.TrimRight(v, "/")
+	}
+	cfg.GoogleClientID, _ = lookup("GOOGLE_CLIENT_ID")
+	cfg.GoogleClientSecret, _ = lookup("GOOGLE_CLIENT_SECRET")
+	if v, ok := lookup("AUTH_ALLOWED_EMAILS"); ok {
+		for _, email := range strings.Split(v, ",") {
+			if email = strings.TrimSpace(email); email != "" {
+				cfg.AllowedEmails = append(cfg.AllowedEmails, email)
+			}
+		}
+	}
+	u, uerr := url.Parse(cfg.AppURL)
+	if uerr != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || u.Path != "" || (u.Scheme != "https" && !(u.Scheme == "http" && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1" || u.Hostname() == "::1"))) {
+		errs = append(errs, errors.New("APP_URL must be an HTTPS origin (HTTP is allowed for localhost development)"))
+	}
+	if cfg.GoogleClientID != "" || cfg.GoogleClientSecret != "" {
+		if cfg.GoogleClientID == "" || cfg.GoogleClientSecret == "" || len(cfg.AllowedEmails) == 0 {
+			errs = append(errs, errors.New("Google sign-in requires GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and AUTH_ALLOWED_EMAILS"))
+		}
+	}
 
 	if v, ok := lookup("PORT"); ok && v != "" {
 		port, err := strconv.Atoi(v)

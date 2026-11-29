@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/account"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
@@ -113,6 +114,9 @@ func (s *Service) limits(ctx context.Context, st settings.Settings, deckID strin
 	if deckID == "" {
 		return st.Review, nil
 	}
+	if err := account.Require(ctx, s.pool, "deck", deckID); err != nil {
+		return settings.ReviewLimits{}, err
+	}
 	var raw []byte
 	err := s.pool.QueryRow(ctx, `SELECT options FROM decks WHERE id = $1`, deckID).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -129,7 +133,9 @@ func (s *Service) limits(ctx context.Context, st settings.Settings, deckID strin
 }
 
 // deckFilter is a SQL condition limiting to one deck when $1 is non-empty.
-const deckFilter = `($1 = '' OR c.deck_id::text = $1)`
+func deckFilter(ctx context.Context) string {
+	return `($1 = '' OR c.deck_id::text = $1) AND ` + account.DeckPredicate(ctx, "c.deck_id")
+}
 
 // reviewable restricts to cards that take part in review.
 const reviewable = `c.status IN ('active', 'stale')`
@@ -152,7 +158,7 @@ func (s *Service) remaining(ctx context.Context, st settings.Settings, deckID, m
 		SELECT count(*) FILTER (WHERE (l.state_before->>'state')::int = 0),
 		       count(*) FILTER (WHERE (l.state_before->>'state')::int <> 0)
 		FROM review_logs l JOIN cards c ON c.id = l.card_id
-		WHERE l.reviewed_at >= $2 AND `+deckFilter, deckID, st.DayStart(now)).Scan(&doneNew, &doneReview); err != nil {
+		WHERE l.reviewed_at >= $2 AND `+deckFilter(ctx), deckID, st.DayStart(now)).Scan(&doneNew, &doneReview); err != nil {
 		return Remaining{}, nil, fmt.Errorf("failed to count today's reviews: %w", err)
 	}
 
@@ -163,7 +169,7 @@ func (s *Service) remaining(ctx context.Context, st settings.Settings, deckID, m
 		       count(*) FILTER (WHERE c.fsrs_state = 2 AND c.due <= $3),
 		       count(*) FILTER (WHERE c.fsrs_state = 0),
 		       min(c.due) FILTER (WHERE c.fsrs_state IN (1, 3) AND c.due > $2)
-		FROM cards c WHERE `+reviewable+` AND `+modeFilter(mode)+` AND `+deckFilter, deckID, now.Add(learnAhead), now).
+		FROM cards c WHERE `+reviewable+` AND `+modeFilter(mode)+` AND `+deckFilter(ctx), deckID, now.Add(learnAhead), now).
 		Scan(&rem.Learning, &rem.Review, &rem.New, &nextLearning); err != nil {
 		return Remaining{}, nil, fmt.Errorf("failed to count queue: %w", err)
 	}
@@ -205,7 +211,7 @@ func (s *Service) Next(ctx context.Context, deckID, mode string) (Next, error) {
 	default:
 		return Next{Remaining: rem, NextDueAt: nextLearning, Intervals: map[Rating]time.Time{}}, nil
 	}
-	c, err := card.ScanCard(s.pool.QueryRow(ctx, card.SelectCardSQL+` WHERE `+inQueue+` AND `+deckFilter+` AND `+order+` LIMIT 1`, args...))
+	c, err := card.ScanCard(s.pool.QueryRow(ctx, card.SelectCardSQL+` WHERE `+inQueue+` AND `+deckFilter(ctx)+` AND `+order+` LIMIT 1`, args...))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Next{Remaining: rem, Intervals: map[Rating]time.Time{}}, nil
 	}
@@ -246,6 +252,9 @@ func toSnapshot(s card.Schedule) snapshot {
 // @param r rating 1-4.
 // @returns the new schedule; card.ErrNotFound or ErrNotReviewable on bad input.
 func (s *Service) Rate(ctx context.Context, cardID string, r Rating) (card.Schedule, error) {
+	if err := account.Require(ctx, s.pool, "card", cardID); err != nil {
+		return card.Schedule{}, err
+	}
 	st, err := s.settings.Get(ctx)
 	if err != nil {
 		return card.Schedule{}, err
@@ -314,6 +323,9 @@ type Grade struct {
 // @returns card.ErrNotFound, ErrNotReviewable, ErrNotChallenge, llm.ErrNotConfigured
 // when no provider is set, or ErrGradingFailed wrapping the provider error.
 func (s *Service) Grade(ctx context.Context, cardID, answer string) (Grade, error) {
+	if err := account.Require(ctx, s.pool, "card", cardID); err != nil {
+		return Grade{}, err
+	}
 	c, err := card.ScanCard(s.pool.QueryRow(ctx, card.SelectCardSQL+` WHERE c.id = $1`, cardID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Grade{}, card.ErrNotFound
@@ -328,6 +340,11 @@ func (s *Service) Grade(ctx context.Context, cardID, answer string) (Grade, erro
 		return Grade{}, ErrNotChallenge
 	}
 
+	st, err := s.settings.Get(ctx)
+	if err != nil {
+		return Grade{}, err
+	}
+	ctx = llm.WithModel(ctx, st.LLMModel)
 	gctx, cancel := context.WithTimeout(ctx, gradeTimeout)
 	defer cancel()
 	res, err := s.grader.Grade(gctx, llm.GradeRequest{

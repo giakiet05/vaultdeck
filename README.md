@@ -12,7 +12,7 @@ Obsidian (plugin) ──push notes──▶ ofs server (Go + Postgres) ──LLM
 - **Web UI** (React, embedded in the server binary, installable as a PWA): dashboard, decks, drafts, card browser, review, settings.
 - **Obsidian plugin** (`plugin/`): pick notes/folders for a deck, push edits, catch up after Obsidian was closed.
 
-Design decisions live in [`docs/adr/`](docs/adr). **Do not expose ofs to the internet**: there is no user login (ADR 0005). Use your LAN or Tailscale.
+Design decisions live in [`docs/adr/`](docs/adr). Web access uses Google sign-in, restricted to explicitly allowed accounts. Each account owns its vaults, decks, preferences, and review history. See [authentication setup and migration](docs/authentication.md) before upgrading an existing installation.
 
 ## Quick start
 
@@ -23,11 +23,11 @@ make up                   # ofs against DATABASE_URL from .env
 make up-db                # ofs + bundled Postgres
 ```
 
-Open `http://<server>:8080`. To try it without an OpenAI key, set `LLM_PROVIDER=fake` (placeholder cards).
+Configure Google sign-in using [the setup guide](docs/authentication.md), then open `APP_URL`. Private APIs remain locked until sign-in is configured. To try generation without an OpenAI key, set `LLM_PROVIDER=fake` (placeholder cards).
 
 ### Connect Obsidian
 
-1. In the web UI: **Settings → Obsidian plugin tokens → Create token**. Copy it.
+1. Sign into the web UI with Google, then open **Settings → Obsidian plugin tokens → Create token**. Copy it.
 2. Build and install the plugin into your vault:
    ```sh
    make plugin-install VAULT=~/path/to/vault
@@ -64,7 +64,7 @@ make web-lock      # refresh web/package-lock.json after editing web/package.jso
 make plugin-lock   # same for the plugin
 ```
 
-Mock data: start the server with `OFS_DEV_TOOLS=true`, then use Settings → *Developer* → **Create mock data**. It adds 3 decks (marked "mock") with about 90 days of simulated reviews, so the dashboard charts fill up. **Delete mock data** removes only those decks; decks you created are never touched. Leave the flag off on a real server: without it the `/api/dev/*` routes do not exist.
+Mock-data generation remains available to internal tests. The authenticated server blocks `/api/dev/*`, including when `OFS_DEV_TOOLS=true`.
 
 Web dev server with hot reload (proxies `/api` to a running server on :8080): `cd web && npm install && npm run dev`.
 
@@ -74,13 +74,17 @@ Layout: `cmd/server` (wiring), `internal/<module>` (settings, token, deck, sourc
 
 | Variable | Default | Description |
 |---|---|---|
+| `APP_URL` | `http://localhost:8080` | Canonical browser origin; HTTPS required outside loopback development |
+| `GOOGLE_CLIENT_ID` | — | Google OAuth Web application client ID |
+| `GOOGLE_CLIENT_SECRET` | — | Server-side Google client secret |
+| `AUTH_ALLOWED_EMAILS` | — | Comma-separated verified Google email addresses allowed to sign in |
 | `DATABASE_URL` | — (required) | PostgreSQL URL |
 | `OPENAI_API_KEY` | — | Enables card generation |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | Any OpenAI-compatible server (e.g. Ollama) |
 | `OPENAI_MODEL` | `gpt-5-mini` | Default model; Settings → *LLM model override* wins |
 | `LLM_PROVIDER` | `openai` | `fake` = offline placeholder cards |
 | `GENERATION_WORKERS` | `2` | Decks generated in parallel |
-| `OFS_DEV_TOOLS` | `false` | Development only: enables Settings → *Developer* (mock data) |
+| `OFS_DEV_TOOLS` | `false` | Retained for compatibility; authenticated deployments block mock-data HTTP routes |
 | `PORT` | `8080` | HTTP port inside the container |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 | `LOG_FORMAT` | `json` | `json` or `text` |
@@ -90,4 +94,4 @@ Everything else (card types, density, language, daily limits, retention, timezon
 
 ## Backup
 
-**Settings → Download backup** (or `GET /api/export`) returns one JSON file with decks, sources, note copies, cards and review history. Tokens are never exported. Backing up the Postgres database works too.
+**Settings → Download backup** (or `GET /api/export`) returns one JSON file with the signed-in account's decks, sources, note copies, cards, preferences and review history (format version 2). Tokens are never exported. Backing up the Postgres database works too.

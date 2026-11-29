@@ -10,10 +10,11 @@ function routeFetch(routes: Record<string, (init?: RequestInit) => [number, unkn
   const calls: { url: string; init?: RequestInit }[] = [];
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
+    if (url === "/api/auth/me" && !routes[url]) return new Response(JSON.stringify({ user: { id: "u1", name: "Test user", email: "test@example.com" }, csrf_token: "csrf-test" }), { status: 200 });
     const key = Object.keys(routes).find((k) => url.startsWith(k));
     if (!key) return new Response(JSON.stringify({ error: { code: "x", message: `no route ${url}` } }), { status: 404 });
     const [status, body] = routes[key]!(init);
-    return new Response(body === undefined ? "" : JSON.stringify(body), { status });
+    return new Response(body === undefined ? null : JSON.stringify(body), { status });
   });
   return calls;
 }
@@ -61,7 +62,7 @@ const deck = {
   options: {},
   needs_sync: false,
   is_mock: false,
-  counts: { notes: 1, active: 1, due_now: 0, new: 1, drafts: 2, pending_notes: 0 },
+  counts: { notes: 1, active: 1, stale: 0, due_now: 0, new: 1, drafts: 2, pending_notes: 0 },
   updated_at: "",
 };
 
@@ -637,5 +638,70 @@ describe("Interface language", () => {
     expect(await screen.findByText("Còn 3 thẻ hôm nay")).toBeTruthy();
     expect(screen.getByText("Ôn hôm nay để giữ chuỗi 3 ngày.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Bắt đầu ôn" })).toBeTruthy();
+  });
+});
+
+
+describe("Authentication and vault management", () => {
+  it("returns to sign-in when a protected API reports an expired session", async () => {
+    routeFetch({
+      "/api/health": healthy,
+      "/api/decks": () => [401, { error: { code: "unauthorized", message: "Session expired" } }],
+      "/api/auth/status": () => [200, { configured: true }],
+    });
+    renderAt("/decks");
+    expect(await screen.findByRole("link", { name: "Continue with Google" })).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "New deck name" })).toBeNull();
+  });
+
+  it("shows Google sign-in and does not fetch private content before authentication", async () => {
+    const calls = routeFetch({
+      "/api/auth/me": () => [401, { error: { code: "unauthorized", message: "Sign in" } }],
+      "/api/auth/status": () => [200, { configured: true }],
+    });
+    renderAt("/decks");
+    expect((await screen.findByRole("link", { name: "Continue with Google" })).getAttribute("href")).toBe("/api/auth/google/start");
+    expect(calls.some((c) => c.url === "/api/decks")).toBe(false);
+  });
+
+  it("explains missing server configuration without exposing private content", async () => {
+    routeFetch({
+      "/api/auth/me": () => [401, { error: { code: "unauthorized", message: "Sign in" } }],
+      "/api/auth/status": () => [200, { configured: false }],
+    });
+    renderAt("/");
+    expect(await screen.findByText(/Google sign-in is not configured/)).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Continue with Google" })).toBeNull();
+  });
+
+  it("sends CSRF protection on logout and unmounts private screens", async () => {
+    const calls = routeFetch({
+      "/api/health": healthy,
+      "/api/decks": () => [200, [deck]],
+      "/api/auth/logout": () => [204, undefined],
+      "/api/auth/status": () => [200, { configured: true }],
+    });
+    renderAt("/decks");
+    await screen.findByText("Go");
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    await screen.findByRole("link", { name: "Continue with Google" });
+    const call = calls.find((c) => c.url === "/api/auth/logout");
+    expect(new Headers(call?.init?.headers).get("X-CSRF-Token")).toBe("csrf-test");
+    expect(screen.queryByText("Go")).toBeNull();
+  });
+
+  it("lists connected vaults and saves their readable names", async () => {
+    const calls = routeFetch({
+      "/api/health": healthy,
+      "/api/vaults/v1": () => [204, undefined],
+      "/api/vaults": () => [200, [{ id: "v1", name: "Study", notes: 2, last_seen_at: new Date().toISOString(), decks: [{ id: "d1", name: "Go" }] }]],
+    });
+    renderAt("/vaults");
+    const input = await screen.findByRole("textbox", { name: "Vault name" });
+    fireEvent.change(input, { target: { value: "My learning notes" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(calls.some((c) => c.url === "/api/vaults/v1" && c.init?.method === "PATCH")).toBe(true));
+    const call = calls.find((c) => c.url === "/api/vaults/v1");
+    expect(JSON.parse(String(call?.init?.body))).toEqual({ name: "My learning notes" });
   });
 });

@@ -1,3 +1,9 @@
+/** Session-bound CSRF credential, held only in memory. */
+let csrfToken = "";
+
+/** Replaces the current browser anti-CSRF token after login or logout. */
+export function setCSRFToken(value: string): void { csrfToken = value; }
+
 import type { Card, CardInput, Deck, DeckNote, DeckOverrides, Grade, Job, MockSummary, NextCard, Rating, ReviewMode, Settings, Source, Stats, Token } from "./types";
 
 /** Shape of every error response returned by the ofs API. */
@@ -50,7 +56,7 @@ export async function apiRequest<T>(
   try {
     res = await fetchImpl(path, {
       method: init.method ?? "GET",
-      headers: { Accept: "application/json", ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      headers: { Accept: "application/json", ...(csrfToken && init.method && !["GET", "HEAD", "OPTIONS"].includes(init.method) ? { "X-CSRF-Token": csrfToken } : {}), ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}) },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
   } catch (err) {
@@ -70,6 +76,7 @@ export async function apiRequest<T>(
   if (res.ok || acceptStatuses.includes(res.status)) {
     return body as T;
   }
+  if (res.status === 401 && !path.startsWith("/api/auth/") && typeof window !== "undefined") window.dispatchEvent(new Event("ofs:unauthorized"));
   const e = (body as Partial<ApiErrorBody> | undefined)?.error;
   throw new ApiError(res.status, e?.code ?? "http_error", e?.message ?? `HTTP ${res.status}`);
 }

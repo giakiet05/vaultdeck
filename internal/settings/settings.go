@@ -67,7 +67,7 @@ type ReviewLimits struct {
 	ReviewsPerDay int `json:"reviews_per_day"`
 }
 
-// Settings is the global configuration document stored in the settings table.
+// Settings contains account-level learning defaults stored in user_settings.
 type Settings struct {
 	Generation GenerationOptions `json:"generation"`
 	Review     ReviewLimits      `json:"review"`

@@ -3,6 +3,20 @@
  * Placeholders look like {name}; "a|b" picks a when {n} is 1 and b otherwise.
  */
 export const en = {
+  "auth.loading": "Checking your account…",
+  "auth.retry": "Reload",
+  "auth.description": "Sign in to access your flashcards and connected vaults.",
+  "auth.google": "Continue with Google",
+  "auth.logout": "Sign out",
+  "auth.setup": "Google sign-in is not configured. Set APP_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and AUTH_ALLOWED_EMAILS on the server.",
+  "vaults.title": "Vaults",
+  "vaults.hint": "Vaults connect through the Obsidian plugin. Copies of the same vault should use the same vault key.",
+  "vaults.empty": "No vaults connected yet. Create a plugin token in Settings and connect your Obsidian vault.",
+  "vaults.name": "Vault name",
+  "vaults.save": "Save name",
+  "vaults.notes": "{n} notes",
+  "vaults.seen": "Last seen {time}",
+
   // Common
   "common.loading": "Loading",
   "common.save": "Save",

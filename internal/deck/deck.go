@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/account"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/database"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
 )
@@ -123,7 +124,7 @@ func scanDeck(row pgx.Row) (Deck, error) {
 
 // List implements Store.
 func (s *PGStore) List(ctx context.Context) ([]Deck, error) {
-	rows, err := s.pool.Query(ctx, selectDeck+` ORDER BY lower(d.name)`)
+	rows, err := s.pool.Query(ctx, selectDeck+` WHERE `+account.Predicate(ctx, "d.user_id")+` ORDER BY lower(d.name)`)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list decks: %w", err)
 	}
@@ -136,7 +137,7 @@ func (s *PGStore) List(ctx context.Context) ([]Deck, error) {
 
 // Get implements Store.
 func (s *PGStore) Get(ctx context.Context, id string) (Deck, error) {
-	d, err := scanDeck(s.pool.QueryRow(ctx, selectDeck+` WHERE d.id = $1`, id))
+	d, err := scanDeck(s.pool.QueryRow(ctx, selectDeck+` WHERE d.id = $1 AND `+account.Predicate(ctx, "d.user_id"), id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Deck{}, ErrNotFound
 	}
@@ -154,8 +155,8 @@ func (s *PGStore) Create(ctx context.Context, in Input) (Deck, error) {
 	}
 	var id string
 	err = s.pool.QueryRow(ctx,
-		`INSERT INTO decks (name, description, options) VALUES ($1, $2, $3) RETURNING id`,
-		in.Name, in.Description, opts).Scan(&id)
+		`INSERT INTO decks (name, description, options,user_id) VALUES ($1, $2, $3,$4) RETURNING id`,
+		in.Name, in.Description, opts, account.ID(ctx)).Scan(&id)
 	if database.IsUniqueViolation(err) {
 		return Deck{}, ErrNameTaken
 	}
@@ -172,7 +173,7 @@ func (s *PGStore) Update(ctx context.Context, id string, in Input) (Deck, error)
 		return Deck{}, fmt.Errorf("failed to encode options: %w", err)
 	}
 	tag, err := s.pool.Exec(ctx,
-		`UPDATE decks SET name = $2, description = $3, options = $4, updated_at = now() WHERE id = $1`,
+		`UPDATE decks SET name = $2, description = $3, options = $4, updated_at = now() WHERE id = $1 AND `+account.Predicate(ctx, "user_id"),
 		id, in.Name, in.Description, opts)
 	if database.IsUniqueViolation(err) {
 		return Deck{}, ErrNameTaken
@@ -188,7 +189,7 @@ func (s *PGStore) Update(ctx context.Context, id string, in Input) (Deck, error)
 
 // Delete implements Store. Cards, sources, memberships and jobs cascade.
 func (s *PGStore) Delete(ctx context.Context, id string) error {
-	tag, err := s.pool.Exec(ctx, `DELETE FROM decks WHERE id = $1`, id)
+	tag, err := s.pool.Exec(ctx, `DELETE FROM decks WHERE id = $1 AND `+account.Predicate(ctx, "user_id"), id)
 	if err != nil {
 		return fmt.Errorf("failed to delete deck %s: %w", id, err)
 	}

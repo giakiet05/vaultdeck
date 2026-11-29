@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/account"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/database"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
 )
@@ -213,7 +214,7 @@ const SelectCardSQL = selectCard
 // @param ctx request context.
 // @param f filter; Limit defaults to 50 (max 500).
 func (s *PGStore) List(ctx context.Context, f Filter) (Page, error) {
-	var where []string
+	where := []string{account.DeckPredicate(ctx, "c.deck_id")}
 	var args []any
 	add := func(cond string, v any) {
 		args = append(args, v)
@@ -269,6 +270,9 @@ func (s *PGStore) List(ctx context.Context, f Filter) (Page, error) {
 // @param id card ID.
 // @returns ErrNotFound if missing.
 func (s *PGStore) Get(ctx context.Context, id string) (Card, error) {
+	if err := account.Require(ctx, s.pool, "card", id); err != nil {
+		return Card{}, err
+	}
 	c, err := ScanCard(s.pool.QueryRow(ctx, selectCard+` WHERE c.id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Card{}, ErrNotFound
@@ -285,6 +289,9 @@ func (s *PGStore) Get(ctx context.Context, id string) (Card, error) {
 // @param deckID target deck.
 // @param in validated input.
 func (s *PGStore) Create(ctx context.Context, deckID string, in Input) (Card, error) {
+	if err := account.Require(ctx, s.pool, "deck", deckID); err != nil {
+		return Card{}, err
+	}
 	if in.Tags == nil {
 		// The column is NOT NULL; callers that skip Normalize must not break inserts.
 		in.Tags = []string{}
@@ -313,6 +320,9 @@ func (s *PGStore) Create(ctx context.Context, deckID string, in Input) (Card, er
 // @param id card ID.
 // @param in validated input.
 func (s *PGStore) Update(ctx context.Context, id string, in Input) (Card, error) {
+	if err := account.Require(ctx, s.pool, "card", id); err != nil {
+		return Card{}, err
+	}
 	if in.Tags == nil {
 		// The column is NOT NULL; callers that skip Normalize must not break inserts.
 		in.Tags = []string{}
@@ -338,6 +348,9 @@ func (s *PGStore) Update(ctx context.Context, id string, in Input) (Card, error)
 // @param ctx request context.
 // @param id card ID.
 func (s *PGStore) Delete(ctx context.Context, id string) error {
+	if err := account.Require(ctx, s.pool, "card", id); err != nil {
+		return err
+	}
 	tag, err := s.pool.Exec(ctx, `DELETE FROM cards WHERE id = $1`, id)
 	if err != nil {
 		return fmt.Errorf("failed to delete card %s: %w", id, err)
@@ -354,6 +367,9 @@ func (s *PGStore) Delete(ctx context.Context, id string) error {
 // @param id card ID.
 // @param status one of active, archived.
 func (s *PGStore) SetStatus(ctx context.Context, id, status string) error {
+	if err := account.Require(ctx, s.pool, "card", id); err != nil {
+		return err
+	}
 	tag, err := s.pool.Exec(ctx, `UPDATE cards SET status = $2, updated_at = now() WHERE id = $1`, id, status)
 	if err != nil {
 		return fmt.Errorf("failed to set status of card %s: %w", id, err)
@@ -373,6 +389,9 @@ func (s *PGStore) SetStatus(ctx context.Context, id, status string) error {
 // @param ids draft IDs; empty approves every draft of the deck.
 // @returns the number of approved cards and archived stale cards.
 func (s *PGStore) ApproveDrafts(ctx context.Context, deckID string, ids []string) (approved, archived int, err error) {
+	if err := account.Require(ctx, s.pool, "deck", deckID); err != nil {
+		return 0, 0, err
+	}
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		sel := `deck_id = $1 AND status = 'draft'`
 		args := []any{deckID}
@@ -416,6 +435,9 @@ func (s *PGStore) ApproveDrafts(ctx context.Context, deckID string, ids []string
 // @param ids draft IDs; empty rejects every draft.
 // @returns the number of deleted drafts.
 func (s *PGStore) RejectDrafts(ctx context.Context, deckID string, ids []string) (int, error) {
+	if err := account.Require(ctx, s.pool, "deck", deckID); err != nil {
+		return 0, err
+	}
 	sel := `deck_id = $1 AND status = 'draft'`
 	args := []any{deckID}
 	if len(ids) > 0 {

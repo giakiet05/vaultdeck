@@ -90,3 +90,8 @@ func TestPGStore_Lifecycle(t *testing.T) {
 		t.Fatalf("revoke missing: %v", err)
 	}
 }
+
+// Owner returns the fixed test account for a verified fake token.
+func (f fakeStore) Owner(context.Context, string) (string, error) {
+	return "00000000-0000-0000-0000-000000000001", nil
+}

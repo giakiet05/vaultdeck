@@ -16,10 +16,12 @@ RUN go mod download
 COPY . .
 COPY --from=web /src/web/dist ./web/dist
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ofs ./cmd/server
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ofs-admin ./cmd/admin
 
 # 3. Minimal runtime image, non-root.
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/ofs /ofs
+COPY --from=build /out/ofs-admin /ofs-admin
 EXPOSE 8080
 USER nonroot:nonroot
 ENTRYPOINT ["/ofs"]

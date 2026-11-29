@@ -12,11 +12,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/account"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/httpx"
 )
 
 // Version identifies the backup format.
-const Version = 1
+const Version = 2
 
 // tables lists what is exported, in dependency order. Note contents are
 // included so a backup can restore cards' source links; tokens are excluded.
@@ -59,7 +60,8 @@ func (h *Handler) Dump(ctx context.Context) (map[string]json.RawMessage, error) 
 	for _, t := range tables {
 		var raw []byte
 		// Table names come from the fixed list above, never from input.
-		if err := tx.QueryRow(ctx, `SELECT COALESCE(json_agg(t), '[]'::json) FROM `+t+` t`).Scan(&raw); err != nil {
+		table, predicate := exportScope(ctx, t)
+		if err := tx.QueryRow(ctx, `SELECT COALESCE(json_agg(t), '[]'::json) FROM `+table+` t WHERE `+predicate).Scan(&raw); err != nil {
 			return nil, fmt.Errorf("failed to export %s: %w", t, err)
 		}
 		out[t] = raw
@@ -83,4 +85,20 @@ func (h *Handler) export(w http.ResponseWriter, r *http.Request) {
 		"tables":      data,
 	})
 	slog.InfoContext(r.Context(), "backup exported", "request_id", httpx.RequestID(r.Context()))
+}
+
+// exportScope maps fixed export table names to account-scoped snapshot predicates.
+func exportScope(ctx context.Context, table string) (string, string) {
+	switch table {
+	case "settings":
+		return "user_settings", account.Predicate(ctx, "t.user_id")
+	case "decks", "vaults":
+		return table, account.Predicate(ctx, "t.user_id")
+	case "notes":
+		return table, "t.vault_id IN (SELECT id FROM vaults WHERE " + account.Predicate(ctx, "user_id") + ")"
+	case "review_logs":
+		return table, "t.card_id IN (SELECT id FROM cards WHERE " + account.DeckPredicate(ctx, "deck_id") + ")"
+	default:
+		return table, account.DeckPredicate(ctx, "t.deck_id")
+	}
 }

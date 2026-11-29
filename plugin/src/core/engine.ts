@@ -263,6 +263,13 @@ export class SyncEngine {
       try {
         await this.send(op);
       } catch (err) {
+        if (err instanceof OfsApiError && (err.status === 401 || err.status === 403 || err.code === "vault_not_found")) {
+          // Credentials can be replaced: preserve uploads until the account connection is repaired.
+          this.recordError(err);
+          await this.persist();
+          this.emit();
+          return;
+        }
         if (err instanceof OfsApiError && !err.retryable) {
           this.log.warn("ofs: dropping operation rejected by server", { op, status: err.status, code: err.code });
           if (op.kind === "rename" && err.code === "note_not_found") {
@@ -321,6 +328,7 @@ export class SyncEngine {
       this.offline = true;
       this.lastError = err.message;
     } else {
+      this.offline = false;
       this.lastError = err instanceof Error ? err.message : String(err);
     }
     this.log.warn("ofs: sync failed", { error: this.lastError });

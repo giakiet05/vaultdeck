@@ -16,6 +16,8 @@ import (
 
 // Store is the persistence the source handlers need (implemented by PGStore).
 type Store interface {
+	ListVaults(ctx context.Context) ([]VaultSummary, error)
+	RenameVault(ctx context.Context, id, name string) error
 	EnsureVault(ctx context.Context, id, name string) error
 	ListVaultSources(ctx context.Context, vaultID string) ([]Source, error)
 	ListDeckSources(ctx context.Context, deckID string) ([]Source, error)

@@ -74,3 +74,26 @@ func TestLoad_InvalidValuesAreAllReported(t *testing.T) {
 		}
 	}
 }
+
+// TestGoogleConfiguration validates canonical origins and fail-closed private admission.
+func TestGoogleConfiguration(t *testing.T) {
+	for _, tc := range []struct {
+		name, origin, id, secret, emails string
+		wantError                        bool
+	}{
+		{"local", "http://localhost:8090", "client", "secret", "owner@example.com", false},
+		{"https", "https://cards.example", "client", "secret", "owner@example.com, other@example.com", false},
+		{"lan http", "http://192.168.1.10:8090", "client", "secret", "owner@example.com", true},
+		{"missing secret", "https://cards.example", "client", "", "owner@example.com", true},
+		{"no allowlist", "https://cards.example", "client", "secret", "", true},
+		{"origin path", "https://cards.example/path", "client", "secret", "owner@example.com", true},
+		{"origin userinfo", "https://user@cards.example", "client", "secret", "owner@example.com", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := Load(envFrom(map[string]string{"DATABASE_URL": "postgres://test", "APP_URL": tc.origin, "GOOGLE_CLIENT_ID": tc.id, "GOOGLE_CLIENT_SECRET": tc.secret, "AUTH_ALLOWED_EMAILS": tc.emails}))
+			if (err != nil) != tc.wantError {
+				t.Fatalf("unexpected validation result: %v", err)
+			}
+		})
+	}
+}

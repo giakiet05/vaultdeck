@@ -1,6 +1,6 @@
 # 0005. No user authentication in the MVP
 
-- Status: accepted
+- Status: superseded by [ADR 0007](0007-google-accounts-and-vault-ownership.md)
 - Date: 2026-11-13
 
 ## Context

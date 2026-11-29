@@ -6,9 +6,11 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/giakiet05/obsidian-flashcard-server/internal/account"
 )
 
-// Store persists the global settings document.
+// Store persists the authenticated account's default learning preferences.
 type Store interface {
 	// Get returns the stored settings merged onto Defaults (new keys get defaults).
 	Get(ctx context.Context) (Settings, error)
@@ -29,7 +31,7 @@ func NewPGStore(pool *pgxpool.Pool) *PGStore { return &PGStore{pool: pool} }
 // Get implements Store.
 func (s *PGStore) Get(ctx context.Context) (Settings, error) {
 	var raw []byte
-	if err := s.pool.QueryRow(ctx, `SELECT data FROM settings WHERE id = 1`).Scan(&raw); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT COALESCE((SELECT data FROM user_settings WHERE user_id=$1),'{}'::jsonb)`, account.ID(ctx)).Scan(&raw); err != nil {
 		return Settings{}, fmt.Errorf("failed to load settings: %w", err)
 	}
 	out := Defaults()
@@ -45,7 +47,7 @@ func (s *PGStore) Put(ctx context.Context, st Settings) error {
 	if err != nil {
 		return fmt.Errorf("failed to encode settings: %w", err)
 	}
-	if _, err := s.pool.Exec(ctx, `UPDATE settings SET data = $1, updated_at = now() WHERE id = 1`, raw); err != nil {
+	if _, err := s.pool.Exec(ctx, `INSERT INTO user_settings(user_id,data) VALUES($2,$1) ON CONFLICT(user_id) DO UPDATE SET data=EXCLUDED.data,updated_at=now()`, raw, account.ID(ctx)); err != nil {
 		return fmt.Errorf("failed to save settings: %w", err)
 	}
 	return nil

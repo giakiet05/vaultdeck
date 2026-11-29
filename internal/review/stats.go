@@ -110,7 +110,7 @@ func (s *Service) Stats(ctx context.Context, deckID string) (Stats, error) {
 		       count(*) FILTER (WHERE `+reviewable+` AND c.fsrs_state IN (1, 3)),
 		       count(*) FILTER (WHERE `+reviewable+` AND c.fsrs_state = 2 AND c.scheduled_days < $3),
 		       count(*) FILTER (WHERE `+reviewable+` AND c.fsrs_state = 2 AND c.scheduled_days >= $3)
-		FROM cards c WHERE `+deckFilter, deckID, now, MatureDays).Scan(&out.DueNow, &out.NewAvailable, &out.ActiveCards,
+		FROM cards c WHERE `+deckFilter(ctx), deckID, now, MatureDays).Scan(&out.DueNow, &out.NewAvailable, &out.ActiveCards,
 		&out.Drafts, &out.Maturity.Learning, &out.Maturity.Young, &out.Maturity.Mature); err != nil {
 		return Stats{}, fmt.Errorf("failed to count cards: %w", err)
 	}
@@ -125,7 +125,7 @@ func (s *Service) Stats(ctx context.Context, deckID string) (Stats, error) {
 		SELECT count(*) FILTER (WHERE l.reviewed_at >= $2),
 		       count(*) FILTER (WHERE l.reviewed_at >= $3 AND (l.state_before->>'state')::int = 2),
 		       count(*) FILTER (WHERE l.reviewed_at >= $3 AND (l.state_before->>'state')::int = 2 AND l.rating > 1)
-		FROM review_logs l JOIN cards c ON c.id = l.card_id WHERE `+deckFilter,
+		FROM review_logs l JOIN cards c ON c.id = l.card_id WHERE `+deckFilter(ctx),
 		deckID, dayStart, now.AddDate(0, 0, -30)).Scan(&out.ReviewedToday, &reviewed30, &recalled30); err != nil {
 		return Stats{}, fmt.Errorf("failed to count reviews: %w", err)
 	}
@@ -138,7 +138,7 @@ func (s *Service) Stats(ctx context.Context, deckID string) (Stats, error) {
 	if err := s.pool.QueryRow(ctx, `
 		SELECT count(DISTINCT l.card_id)
 		FROM review_logs l JOIN cards c ON c.id = l.card_id
-		WHERE `+deckFilter+` AND l.reviewed_at >= $2
+		WHERE `+deckFilter(ctx)+` AND l.reviewed_at >= $2
 		  AND (l.state_after->>'state')::int = 2
 		  AND (l.state_after->>'due')::timestamptz - l.reviewed_at >= make_interval(days => $3)
 		  AND ((l.state_before->>'state')::int <> 2
@@ -153,7 +153,7 @@ func (s *Service) Stats(ctx context.Context, deckID string) (Stats, error) {
 
 	out.History, err = s.dayCounts(ctx, `SELECT `+fmt.Sprintf(localDay, "l.reviewed_at")+` AS d, count(*)
 		FROM review_logs l JOIN cards c ON c.id = l.card_id
-		WHERE `+deckFilter+` AND l.reviewed_at >= $2 GROUP BY d ORDER BY d`, deckID, now.AddDate(-1, 0, 0), st.Timezone, st.DayRolloverHour)
+		WHERE `+deckFilter(ctx)+` AND l.reviewed_at >= $2 GROUP BY d ORDER BY d`, deckID, now.AddDate(-1, 0, 0), st.Timezone, st.DayRolloverHour)
 	if err != nil {
 		return Stats{}, err
 	}
@@ -161,7 +161,7 @@ func (s *Service) Stats(ctx context.Context, deckID string) (Stats, error) {
 	out.BestStreak = max(bestStreak(out.History), out.StreakDays)
 
 	forecast, err := s.dayCounts(ctx, `SELECT `+fmt.Sprintf(localDay, "GREATEST(c.due, $2)")+` AS d, count(*)
-		FROM cards c WHERE `+deckFilter+` AND `+reviewable+` AND c.fsrs_state <> 0 AND c.due < $2 + make_interval(days => $5)
+		FROM cards c WHERE `+deckFilter(ctx)+` AND `+reviewable+` AND c.fsrs_state <> 0 AND c.due < $2 + make_interval(days => $5)
 		GROUP BY d ORDER BY d`, deckID, now, st.Timezone, st.DayRolloverHour, forecastDays)
 	if err != nil {
 		return Stats{}, err
@@ -186,7 +186,7 @@ func (s *Service) Stats(ctx context.Context, deckID string) (Stats, error) {
 // @returns the rounded expected number of recalled cards.
 func (s *Service) memoryBank(ctx context.Context, deckID string, now time.Time, sched *Scheduler) (int, error) {
 	rows, err := s.pool.Query(ctx, `SELECT c.fsrs_state, c.stability, c.last_review
-		FROM cards c WHERE `+reviewable+` AND c.fsrs_state <> 0 AND c.last_review IS NOT NULL AND `+deckFilter, deckID)
+		FROM cards c WHERE `+reviewable+` AND c.fsrs_state <> 0 AND c.last_review IS NOT NULL AND `+deckFilter(ctx), deckID)
 	if err != nil {
 		return 0, fmt.Errorf("failed to load card memory: %w", err)
 	}
@@ -222,7 +222,7 @@ func (s *Service) ratingsByDay(ctx context.Context, deckID string, dayStart, tod
 		       count(*) FILTER (WHERE l.rating = 1), count(*) FILTER (WHERE l.rating = 2),
 		       count(*) FILTER (WHERE l.rating = 3), count(*) FILTER (WHERE l.rating = 4)
 		FROM review_logs l JOIN cards c ON c.id = l.card_id
-		WHERE `+deckFilter+` AND l.reviewed_at >= $2 GROUP BY d`,
+		WHERE `+deckFilter(ctx)+` AND l.reviewed_at >= $2 GROUP BY d`,
 		deckID, dayStart.AddDate(0, 0, -(ratingDays-1)), tz, rollover)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query ratings per day: %w", err)
@@ -264,7 +264,7 @@ func (s *Service) retentionWeekly(ctx context.Context, deckID string, dayStart t
 	rows, err := s.pool.Query(ctx, `SELECT date_trunc('week', (`+fmt.Sprintf(localDay, "l.reviewed_at")+`)::timestamp)::date AS w,
 		       count(*), count(*) FILTER (WHERE l.rating > 1)
 		FROM review_logs l JOIN cards c ON c.id = l.card_id
-		WHERE `+deckFilter+` AND (l.state_before->>'state')::int = 2 AND l.reviewed_at >= $2
+		WHERE `+deckFilter(ctx)+` AND (l.state_before->>'state')::int = 2 AND l.reviewed_at >= $2
 		GROUP BY w ORDER BY w`, deckID, dayStart.AddDate(0, 0, -7*retentionWeeks), tz, rollover)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query weekly retention: %w", err)

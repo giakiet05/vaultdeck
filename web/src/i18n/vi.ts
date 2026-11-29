@@ -5,6 +5,20 @@ import type { Messages } from "./en";
  * Common English IT terms (LLM, token, sync job, FSRS) are kept as is, like in the card prompt.
  */
 export const vi: Messages = {
+  "auth.loading": "Đang kiểm tra tài khoản…",
+  "auth.retry": "Tải lại",
+  "auth.description": "Đăng nhập để truy cập thẻ và các kho ghi chú của bạn.",
+  "auth.google": "Tiếp tục với Google",
+  "auth.logout": "Đăng xuất",
+  "auth.setup": "Chưa cấu hình Google. Đặt APP_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET và AUTH_ALLOWED_EMAILS trên máy chủ.",
+  "vaults.title": "Kho ghi chú",
+  "vaults.hint": "Kết nối kho qua plugin Obsidian. Các bản sao của cùng một kho cần dùng chung mã kho.",
+  "vaults.empty": "Chưa kết nối kho nào. Tạo token trong Cài đặt rồi kết nối kho Obsidian.",
+  "vaults.name": "Tên kho",
+  "vaults.save": "Lưu tên",
+  "vaults.notes": "{n} ghi chú",
+  "vaults.seen": "Kết nối gần nhất {time}",
+
   // Common
   "common.loading": "Đang tải",
   "common.save": "Lưu",

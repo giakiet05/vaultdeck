@@ -146,6 +146,24 @@ function setup(files: Record<string, string>, initial: Op[] = []) {
 }
 
 describe("SyncEngine", () => {
+  it("keeps pending uploads when the token is revoked, then resumes with repaired credentials", async () => {
+    const { server, engine, clock } = setup({ "go/a.md": "A" }, [{ kind: "upsert", path: "go/a.md" }]);
+    const request = server.request.bind(server);
+    let revoked = true;
+    server.request = async (req) => revoked
+      ? { status: 401, text: JSON.stringify({ error: { code: "unauthorized", message: "invalid or revoked token" } }) }
+      : request(req);
+    await engine.flush();
+    expect(engine.pending()).toEqual([{ kind: "upsert", path: "go/a.md" }]);
+    expect(engine.status()).toMatchObject({ state: "error", error: "invalid or revoked token" });
+    expect(clock.timers.size).toBe(0);
+    revoked = false;
+    await engine.flush();
+    expect(server.notes.get("go/a.md")).toBe("A");
+    expect(engine.pending()).toEqual([]);
+    expect(engine.status().state).toBe("synced");
+  });
+
   it("reconcile uploads only tracked notes the server lacks", async () => {
     const { server, engine } = setup({ "go/a.md": "A", "go/b.md": "B", "py/c.md": "C", ".trash/x.md": "X" });
     server.notes.set("go/b.md", "B");

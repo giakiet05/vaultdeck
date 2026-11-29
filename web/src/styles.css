@@ -1890,3 +1890,10 @@ body.focus-mode .app main {
     padding: 0.3rem 0.45rem;
   }
 }
+
+/* Authentication and vault management use the existing theme variables. */
+.login-panel { max-width: 34rem; margin: 12vh auto; padding: 2rem; }
+.account-bar { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; padding: .5rem 1rem; }
+.vault-list { display: grid; gap: 1rem; }
+.vault-item { border: 1px solid var(--border); border-radius: .75rem; padding: 1rem; }
+.vault-item form { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; }

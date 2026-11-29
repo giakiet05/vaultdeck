@@ -1,3 +1,5 @@
+import { AuthGate } from "./components/AuthGate";
+import { VaultsPage } from "./pages/Vaults";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, NavLink, Route, Routes, useSearchParams } from "react-router";
 import { getHealth } from "./api";
@@ -17,7 +19,7 @@ import { I18nProvider, useT } from "./i18n";
 export function App() {
   return (
     <I18nProvider>
-      <Shell />
+      <AuthGate><Shell /></AuthGate>
     </I18nProvider>
   );
 }
@@ -49,6 +51,7 @@ function Shell() {
         <nav>
           <NavLink to="/review">{t("nav.review")}</NavLink>
           <NavLink to="/decks">{t("nav.decks")}</NavLink>
+          <NavLink to="/vaults">{t("vaults.title")}</NavLink>
           <NavLink to="/settings">{t("nav.settings")}</NavLink>
         </nav>
         <span role="status" className={`health ${ok ? "ok" : "warn"}`} title={status}>
@@ -68,6 +71,7 @@ function Shell() {
             <Route path="settings" element={<DeckSettings />} />
           </Route>
           <Route path="/cards" element={<LegacyCardsRedirect />} />
+          <Route path="/vaults" element={<VaultsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="*" element={<p>{t("app.notFound")}</p>} />
         </Routes>

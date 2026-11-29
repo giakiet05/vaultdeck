@@ -13,9 +13,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/account"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/card"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/llm"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/database"
+	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/httpx"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/settings"
 )
 
@@ -130,6 +132,13 @@ func scanJob(row pgx.Row) (Job, error) {
 // @param deckID deck to generate.
 // @returns the job and whether it was newly created.
 func (s *Service) Sync(ctx context.Context, deckID string) (Job, bool, error) {
+	if err := account.Require(ctx, s.pool, "deck", deckID); err != nil {
+		var apiErr *httpx.Error
+		if errors.As(err, &apiErr) && apiErr.Status == 404 {
+			return Job{}, false, ErrDeckNotFound
+		}
+		return Job{}, false, err
+	}
 	var exists bool
 	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM decks WHERE id = $1)`, deckID).Scan(&exists); err != nil {
 		return Job{}, false, fmt.Errorf("failed to check deck: %w", err)
@@ -166,6 +175,9 @@ func (s *Service) Sync(ctx context.Context, deckID string) (Job, bool, error) {
 // @param ctx request context.
 // @param id job ID.
 func (s *Service) GetJob(ctx context.Context, id string) (Job, error) {
+	if err := account.Require(ctx, s.pool, "job", id); err != nil {
+		return Job{}, err
+	}
 	j, err := scanJob(s.pool.QueryRow(ctx, `SELECT `+jobColumns+` FROM generation_jobs WHERE id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Job{}, ErrJobNotFound
@@ -182,8 +194,13 @@ func (s *Service) GetJob(ctx context.Context, id string) (Job, error) {
 // @param deckID deck filter.
 // @param limit maximum rows.
 func (s *Service) ListJobs(ctx context.Context, deckID string, limit int) ([]Job, error) {
+	if deckID != "" {
+		if err := account.Require(ctx, s.pool, "deck", deckID); err != nil {
+			return nil, err
+		}
+	}
 	rows, err := s.pool.Query(ctx, `SELECT `+jobColumns+` FROM generation_jobs
-		WHERE ($1 = '' OR deck_id::text = $1) ORDER BY created_at DESC LIMIT $2`, deckID, limit)
+		WHERE ($1 = '' OR deck_id::text = $1) AND `+account.DeckPredicate(ctx, "deck_id")+` ORDER BY created_at DESC LIMIT $2`, deckID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list jobs: %w", err)
 	}
@@ -207,6 +224,12 @@ type pendingNote struct {
 // run executes one job; failures are recorded on the job row.
 func (s *Service) run(ctx context.Context, jobID string) {
 	log := s.log.With("job_id", jobID)
+	var owner string
+	if err := s.pool.QueryRow(ctx, `SELECT d.user_id FROM generation_jobs j JOIN decks d ON d.id=j.deck_id WHERE j.id=$1`, jobID).Scan(&owner); err != nil {
+		log.ErrorContext(ctx, "failed to load job owner", "error", err)
+		return
+	}
+	ctx = account.WithID(ctx, owner)
 	var deckID string
 	err := s.pool.QueryRow(ctx, `UPDATE generation_jobs SET status = 'running', started_at = now()
 		WHERE id = $1 AND status = 'queued' RETURNING deck_id`, jobID).Scan(&deckID)
@@ -227,7 +250,7 @@ func (s *Service) run(ctx context.Context, jobID string) {
 		errText = &msg
 	}
 	// Use a fresh context so the final state is recorded even during shutdown.
-	finishCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	finishCtx, cancel := context.WithTimeout(account.WithID(context.Background(), account.ID(ctx)), 10*time.Second)
 	defer cancel()
 	if _, ferr := s.pool.Exec(finishCtx, `UPDATE generation_jobs SET status = $2, error = $3, finished_at = now() WHERE id = $1`,
 		jobID, status, errText); ferr != nil {
@@ -256,6 +279,7 @@ func (s *Service) process(ctx context.Context, log *slog.Logger, jobID, deckID s
 	if err := json.Unmarshal(rawOpts, &overrides); err != nil {
 		return nil, fmt.Errorf("failed to decode deck options: %w", err)
 	}
+	ctx = llm.WithModel(ctx, st.LLMModel)
 	opts := settings.Merge(st, overrides).Generation
 
 	rows, err := s.pool.Query(ctx, `
@@ -436,6 +460,9 @@ func insertCard(ctx context.Context, tx pgx.Tx, deckID, noteID string, pairID *s
 // @returns ErrNoNote if the card is manual or its note is gone; ErrNoCandidate if
 // the model returned nothing usable.
 func (s *Service) RegenerateCard(ctx context.Context, cardID string) error {
+	if err := account.Require(ctx, s.pool, "card", cardID); err != nil {
+		return err
+	}
 	var deckID, front string
 	var cardType settings.CardType
 	var noteID, path, content *string
@@ -462,6 +489,7 @@ func (s *Service) RegenerateCard(ctx context.Context, cardID string) error {
 	if err := json.Unmarshal(rawOpts, &overrides); err != nil {
 		return fmt.Errorf("failed to decode deck options: %w", err)
 	}
+	ctx = llm.WithModel(ctx, st.LLMModel)
 	opts := settings.Merge(st, overrides).Generation
 	opts.CardTypes = map[settings.CardType]int{cardType: 1}
 

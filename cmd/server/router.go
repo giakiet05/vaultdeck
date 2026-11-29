@@ -19,9 +19,10 @@ type module interface {
 // @param log access-log destination.
 // @param db database used by the health check.
 // @param webFS built web UI served for every non-API path.
+// @param gate optional API authentication boundary, applied inside logging and recovery.
 // @param modules feature modules registering /api routes.
 // @returns the root handler.
-func newRouter(log *slog.Logger, db health.Pinger, webFS fs.FS, modules ...module) http.Handler {
+func newRouter(log *slog.Logger, db health.Pinger, webFS fs.FS, gate httpx.Middleware, modules ...module) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/health", health.Handler(db))
 	for _, m := range modules {
@@ -34,7 +35,11 @@ func newRouter(log *slog.Logger, db health.Pinger, webFS fs.FS, modules ...modul
 	// Method-less on purpose: "GET /" would conflict with "/api/" in ServeMux; SPA rejects non-GET itself.
 	mux.Handle("/", httpx.SPA(webFS))
 
-	return httpx.Chain(mux, httpx.WithRequestID, httpx.AccessLog(log), httpx.Recover)
+	var handler http.Handler = mux
+	if gate != nil {
+		handler = gate(handler)
+	}
+	return httpx.Chain(handler, httpx.WithRequestID, httpx.AccessLog(log), httpx.Recover)
 }
 
 // moduleFunc adapts a plain registration function to module.

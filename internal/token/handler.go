@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/giakiet05/obsidian-flashcard-server/internal/account"
 	"github.com/giakiet05/obsidian-flashcard-server/internal/platform/httpx"
 )
 
@@ -118,7 +119,12 @@ func RequireToken(store Store) httpx.Middleware {
 				httpx.WriteError(w, r, err)
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, id)))
+			owner, err := store.Owner(r.Context(), id)
+			if err != nil {
+				httpx.WriteError(w, r, err)
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(context.WithValue(account.WithID(r.Context(), owner), ctxKey{}, id)))
 		})
 	}
 }

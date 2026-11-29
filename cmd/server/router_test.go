@@ -18,7 +18,7 @@ func (okPinger) Ping(context.Context) error { return nil }
 
 func TestRouter(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	h := newRouter(log, okPinger{}, fstest.MapFS{"index.html": {Data: []byte("<html>ofs</html>")}})
+	h := newRouter(log, okPinger{}, fstest.MapFS{"index.html": {Data: []byte("<html>ofs</html>")}}, nil)
 
 	tests := []struct {
 		method, path string

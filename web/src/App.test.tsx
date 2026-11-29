@@ -96,23 +96,44 @@ describe("App shell", () => {
   it("has no top-level Cards tab", async () => {
     routeFetch({ "/api/health": healthy, "/api/stats": () => [200, {}], "/api/decks": () => [200, []] });
     renderAt("/decks");
-    await screen.findByText("server ok · database ok");
+    await screen.findByRole("button", { name: "Account menu" });
     const nav = screen.getByRole("navigation");
     expect(nav.textContent).not.toContain("Cards");
     expect(nav.textContent).toContain("Decks");
   });
 
-  it("shows healthy status", async () => {
-    routeFetch({ "/api/health": healthy, "/api/stats": () => [500, {}], "/api/decks": () => [200, []] });
-    renderAt("/settings-nowhere");
-    expect(await screen.findByText("server ok · database ok")).toBeTruthy();
-    expect(screen.getByText("Page not found.")).toBeTruthy();
+  it("replaces health text with an avatar and reveals the account only on click", async () => {
+    const calls = routeFetch({});
+    renderAt("/nowhere");
+    const avatar = await screen.findByRole("button", { name: "Account menu" });
+    expect(avatar.closest(".topbar")).toBeTruthy();
+    expect(avatar.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByText("Test user")).toBeNull();
+    expect(screen.queryByText(/server ok/)).toBeNull();
+    expect(calls.some((c) => c.url === "/api/health")).toBe(false);
+    fireEvent.click(avatar);
+    expect(screen.getByText("Test user")).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: "Sign out" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(document.activeElement).toBe(avatar);
+    fireEvent.click(avatar);
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
   });
 
-  it("shows degraded status when the database is down", async () => {
-    routeFetch({ "/api/health": () => [503, { status: "degraded", database: "unreachable" }] });
+  it("shows the Google photo and falls back to initials when it cannot load", async () => {
+    routeFetch({
+      "/api/auth/me": () => [200, { user: { id: "u1", name: "Test user", email: "test@example.com", picture: "https://example.com/avatar.jpg" }, csrf_token: "csrf-test" }],
+    });
     renderAt("/nowhere");
-    expect(await screen.findByText("server degraded · database unreachable")).toBeTruthy();
+    const avatar = await screen.findByRole("button", { name: "Account menu" });
+    const image = avatar.querySelector("img")!;
+    expect(image.getAttribute("src")).toBe("https://example.com/avatar.jpg");
+    expect(image.getAttribute("referrerpolicy")).toBe("no-referrer");
+    fireEvent.error(image);
+    expect(avatar.querySelector("img")).toBeNull();
+    expect(avatar.textContent).toBe("TU");
   });
 });
 
@@ -683,7 +704,8 @@ describe("Authentication and vault management", () => {
     });
     renderAt("/decks");
     await screen.findByText("Go");
-    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+    fireEvent.click(screen.getByRole("button", { name: "Account menu" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     await screen.findByRole("link", { name: "Continue with Google" });
     const call = calls.find((c) => c.url === "/api/auth/logout");
     expect(new Headers(call?.init?.headers).get("X-CSRF-Token")).toBe("csrf-test");

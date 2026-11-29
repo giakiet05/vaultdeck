@@ -9,6 +9,7 @@ export const vi: Messages = {
   "auth.retry": "Tải lại",
   "auth.description": "Đăng nhập để truy cập thẻ và các kho ghi chú của bạn.",
   "auth.google": "Tiếp tục với Google",
+  "auth.account": "Menu tài khoản",
   "auth.logout": "Đăng xuất",
   "auth.setup": "Chưa cấu hình Google. Đặt APP_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET và AUTH_ALLOWED_EMAILS trên máy chủ.",
   "vaults.title": "Kho ghi chú",

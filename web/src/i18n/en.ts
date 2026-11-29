@@ -7,6 +7,7 @@ export const en = {
   "auth.retry": "Reload",
   "auth.description": "Sign in to access your flashcards and connected vaults.",
   "auth.google": "Continue with Google",
+  "auth.account": "Account menu",
   "auth.logout": "Sign out",
   "auth.setup": "Google sign-in is not configured. Set APP_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and AUTH_ALLOWED_EMAILS on the server.",
   "vaults.title": "Vaults",

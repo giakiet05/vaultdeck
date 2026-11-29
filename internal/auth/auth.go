@@ -27,15 +27,16 @@ const loginCookie = "ofs_login"
 
 // User is the public account profile; Google subject remains server-side.
 type User struct {
-	ID    string `json:"id"`
-	Email string `json:"email"`
-	Name  string `json:"name"`
+	ID      string `json:"id"`
+	Email   string `json:"email"`
+	Name    string `json:"name"`
+	Picture string `json:"picture,omitempty"`
 }
 
 // Identity is a verified provider identity, including the login nonce.
 type Identity struct {
-	Subject, Email, Name, Nonce string
-	EmailVerified               bool
+	Subject, Email, Name, Nonce, Picture string
+	EmailVerified                        bool
 }
 
 // Provider performs the browser authorization flow and verifies identity tokens.
@@ -85,13 +86,14 @@ func (g *Google) Exchange(ctx context.Context, code, verifier string) (Identity,
 	var claims struct {
 		Email    string `json:"email"`
 		Name     string `json:"name"`
+		Picture  string `json:"picture"`
 		Verified bool   `json:"email_verified"`
 		Nonce    string `json:"nonce"`
 	}
 	if err := id.Claims(&claims); err != nil {
 		return Identity{}, fmt.Errorf("decode Google identity: %w", err)
 	}
-	return Identity{Subject: id.Subject, Email: claims.Email, Name: claims.Name, EmailVerified: claims.Verified, Nonce: claims.Nonce}, nil
+	return Identity{Subject: id.Subject, Email: claims.Email, Name: claims.Name, EmailVerified: claims.Verified, Nonce: claims.Nonce, Picture: claims.Picture}, nil
 }
 
 // Config describes the canonical browser origin and explicitly admitted accounts.
@@ -222,7 +224,7 @@ func (h *Handler) callback(w http.ResponseWriter, r *http.Request) {
 	plain, csrf := rand.Text(), rand.Text()
 	err = pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
 		var id string
-		if err := tx.QueryRow(ctx, `INSERT INTO users(google_sub,email,name) VALUES($1,$2,$3) ON CONFLICT(google_sub) DO UPDATE SET email=EXCLUDED.email,name=EXCLUDED.name RETURNING id`, identity.Subject, identity.Email, identity.Name).Scan(&id); err != nil {
+		if err := tx.QueryRow(ctx, `INSERT INTO users(google_sub,email,name,picture) VALUES($1,$2,$3,$4) ON CONFLICT(google_sub) DO UPDATE SET email=EXCLUDED.email,name=EXCLUDED.name,picture=EXCLUDED.picture RETURNING id`, identity.Subject, identity.Email, identity.Name, identity.Picture).Scan(&id); err != nil {
 			return err
 		}
 		if old, e := r.Cookie(sessionCookie); e == nil {
@@ -263,7 +265,7 @@ func (h *Handler) Gate(next http.Handler) http.Handler {
 			return
 		}
 		var s session
-		err = h.pool.QueryRow(r.Context(), `SELECT u.id,u.email,u.name,s.csrf_token FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>$2 AND u.google_sub IS NOT NULL`, hash(c.Value), h.now()).Scan(&s.User.ID, &s.User.Email, &s.User.Name, &s.CSRF)
+		err = h.pool.QueryRow(r.Context(), `SELECT u.id,u.email,u.name,u.picture,s.csrf_token FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.expires_at>$2 AND u.google_sub IS NOT NULL`, hash(c.Value), h.now()).Scan(&s.User.ID, &s.User.Email, &s.User.Name, &s.User.Picture, &s.CSRF)
 		if errors.Is(err, pgx.ErrNoRows) {
 			unauthorized(w, r)
 			return

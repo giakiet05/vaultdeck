@@ -51,7 +51,7 @@ func authRequest(h http.Handler, method, path string, cookie *http.Cookie, csrf 
 
 func TestLoginLifecycle(t *testing.T) {
 	pool := dbtest.NewMigratedPool(t)
-	p := &fakeProvider{identity: Identity{Subject: "google-user", Email: "owner@example.com", Name: "Owner", EmailVerified: true}}
+	p := &fakeProvider{identity: Identity{Subject: "google-user", Email: "owner@example.com", Name: "Owner", Picture: "https://example.com/avatar.jpg", EmailVerified: true}}
 	a := NewHandler(pool, p, Config{Origin: "http://localhost:8090", AllowedEmails: []string{"owner@example.com"}})
 	mux := http.NewServeMux()
 	a.Register(mux)
@@ -98,7 +98,7 @@ func TestLoginLifecycle(t *testing.T) {
 		t.Fatal("replayed state accepted")
 	}
 	me := authRequest(h, "GET", "/api/auth/me", sessionCookieValue, "")
-	if me.Code != 200 || !strings.Contains(me.Body.String(), "owner@example.com") {
+	if me.Code != 200 || !strings.Contains(me.Body.String(), "owner@example.com") || !strings.Contains(me.Body.String(), "https://example.com/avatar.jpg") {
 		t.Fatal(me.Body.String())
 	}
 	var csrf string

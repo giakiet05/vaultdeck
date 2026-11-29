@@ -1,10 +1,21 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiRequest, errorText, setCSRFToken } from "../api";
 import { useT } from "../i18n";
 
 /** A Google-linked account with the anti-CSRF token for its current browser session. */
-interface Session { user: { id: string; name: string; email: string }; csrf_token: string }
+interface Session { user: { id: string; name: string; email: string; picture?: string }; csrf_token: string }
+
+/** Authenticated profile and logout operation shared with the navigation avatar. */
+interface AccountContextValue { user: Session["user"]; loggingOut: boolean; logout: () => Promise<void> }
+const AccountContext = createContext<AccountContextValue | null>(null);
+
+/** Returns the authenticated account; callers must be inside AuthGate. */
+export function useAccount(): AccountContextValue {
+  const value = useContext(AccountContext);
+  if (!value) throw new Error("Account context is unavailable outside AuthGate");
+  return value;
+}
 
 /** Loads browser authentication before mounting any private application queries. */
 export function AuthGate({ children }: { children: ReactNode }) {
@@ -60,5 +71,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
       {configured === false ? <p role="status">{t("auth.setup")}</p> : configured === true ? <a className="button primary" href="/api/auth/google/start">{t("auth.google")}</a> : <p role="status">{t("auth.loading")}</p>}
     </main>
   );
-  return <><div className="account-bar"><span title={session.user.email}>{session.user.name || session.user.email}</span><button type="button" disabled={loggingOut} onClick={() => void logout()}>{t("auth.logout")}</button></div>{error && <p role="alert">{error}</p>}{children}</>;
+  return <AccountContext.Provider value={{ user: session.user, loggingOut, logout }}>
+    {error && <p role="alert">{error}</p>}{children}
+  </AccountContext.Provider>;
 }

@@ -1,8 +1,7 @@
+import { AccountMenu } from "./components/AccountMenu";
 import { AuthGate } from "./components/AuthGate";
 import { VaultsPage } from "./pages/Vaults";
-import { useQuery } from "@tanstack/react-query";
 import { Navigate, NavLink, Route, Routes, useSearchParams } from "react-router";
-import { getHealth } from "./api";
 import { DashboardPage } from "./pages/Dashboard";
 import { DeckCards } from "./pages/deck/Cards";
 import { DeckDrafts } from "./pages/deck/Drafts";
@@ -24,23 +23,9 @@ export function App() {
   );
 }
 
-/** App shell: navigation, server health indicator and routes. */
+/** App shell: navigation, account menu and routes. */
 function Shell() {
   const { t } = useT();
-  const health = useQuery({ queryKey: ["health"], queryFn: () => getHealth(), refetchInterval: 30_000 });
-
-  let status: string;
-  let ok = false;
-  if (health.isPending) {
-    status = t("health.checking");
-  } else if (health.isError) {
-    status = t("health.unreachable", { error: health.error.message });
-  } else if (health.data.status === "ok") {
-    status = t("health.ok");
-    ok = true;
-  } else {
-    status = t("health.degraded", { db: health.data.database });
-  }
 
   return (
     <div className="app">
@@ -54,9 +39,7 @@ function Shell() {
           <NavLink to="/vaults">{t("vaults.title")}</NavLink>
           <NavLink to="/settings">{t("nav.settings")}</NavLink>
         </nav>
-        <span role="status" className={`health ${ok ? "ok" : "warn"}`} title={status}>
-          <span className="dot" aria-hidden /> <span className="health-text">{status}</span>
-        </span>
+        <AccountMenu />
       </header>
       <main>
         <Routes>

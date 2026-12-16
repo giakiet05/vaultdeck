@@ -1,22 +1,25 @@
 # Secrets
 .env
 .env.*
+deploy/.env
+deploy/.env.*
 !.env.example
+!deploy/.env.example
 
 # Go
-/ofs
+/vaultdeck
 /bin/
 *.test
 coverage.out
 
 # Web
-web/node_modules/
-web/dist/*
-!web/dist/.gitkeep
+apps/web/node_modules/
+apps/web/dist/*
+!apps/web/dist/.gitkeep
 
 # Plugin
-plugin/node_modules/
-plugin/main.js
+apps/plugin/node_modules/
+apps/plugin/main.js
 
 # Editors / OS
 .idea/

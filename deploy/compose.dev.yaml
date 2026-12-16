@@ -1,0 +1,80 @@
+# Local development database and containerized test runners (not used by CI deploy or Coolify).
+
+services:
+  server:
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+
+  postgres:
+    image: postgres:18-alpine
+    profiles: ["db"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ofs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vaultdeck}
+      POSTGRES_DB: ${POSTGRES_DB:-ofs}
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ofs} -d ${POSTGRES_DB:-ofs}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  test-postgres:
+    image: postgres:18-alpine
+    profiles: ["test"]
+    environment:
+      POSTGRES_USER: test
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: test
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U test -d test"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  go-test:
+    image: golang:1.27
+    profiles: ["test"]
+    working_dir: /src
+    environment:
+      TEST_DATABASE_URL: postgres://test:test@test-postgres:5432/test?sslmode=disable
+      GOFLAGS: -buildvcs=false
+    volumes:
+      - ../apps/server:/src
+      - gomod:/go/pkg/mod
+      - gobuild:/root/.cache/go-build
+    command: ["sh", "-c", "go vet ./... && go test -race -count=1 ./..."]
+    depends_on:
+      test-postgres:
+        condition: service_healthy
+
+  web-test:
+    image: node:26-alpine
+    profiles: ["test"]
+    working_dir: /src/web
+    volumes:
+      - ../apps/web:/src/web
+      - webmodules:/src/web/node_modules
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run typecheck && npm test"]
+
+  plugin-test:
+    image: node:26-alpine
+    profiles: ["test"]
+    working_dir: /src/plugin
+    volumes:
+      - ../apps/plugin:/src/plugin
+      - pluginmodules:/src/plugin/node_modules
+    command: ["sh", "-c", "npm ci --no-audit --no-fund && npm run typecheck && npm test && node esbuild.config.mjs production && chown $$(stat -c %u:%g package.json) main.js"]
+
+volumes:
+  pgdata:
+  gomod:
+  gobuild:
+  webmodules:
+  pluginmodules:

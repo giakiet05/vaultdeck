@@ -1,0 +1,32 @@
+# CI/CD for the VaultDeck monorepo via the shared template (github.com/giakiet05/ci-templates).
+# Reads deploy/compose.yaml (what runs) plus deploy/compose.override.yaml (how to build)
+# and each app's Makefile to lint, test, and build images.
+name: pipeline
+
+on:
+  pull_request:
+    branches: [dev, main]
+  push:
+    branches: [main] # merges into main build changed images and retag the rest
+    tags: ["v*"]
+  workflow_dispatch: # manual run on main: rebuild every image
+
+concurrency:
+  # Publishes run in order so :main moves in order; a newer push to a PR cancels its stale run.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Ceiling for the template's jobs; each job requests only what it needs.
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  pipeline:
+    uses: giakiet05/ci-templates/.github/workflows/service.yml@main
+    with:
+      compose-file: deploy/compose.yaml
+      build-compose-file: deploy/compose.override.yaml
+      # Release deploy is disabled until the new architecture is ready.
+      deploy: none
+    secrets: inherit

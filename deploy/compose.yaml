@@ -1,0 +1,42 @@
+# VaultDeck deploy stack (read by CI and Coolify).
+#
+# Build sections live in compose.override.yaml (merged automatically by local `make` commands
+# and passed as build-compose-file to ci-templates). Local Postgres and test runners live in
+# compose.dev.yaml.
+
+name: vaultdeck
+
+services:
+  server:
+    image: ghcr.io/giakiet05/vaultdeck-server:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      APP_MODE: ${APP_MODE:-prod}
+      APP_VERSION: ${TAG:-main}
+      DEV_AUTH_DISABLED: ${DEV_AUTH_DISABLED:-false}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      AUTH_ALLOWED_EMAILS: ${AUTH_ALLOWED_EMAILS:-}
+      DATABASE_URL: ${DATABASE_URL:-postgres://vaultdeck:${POSTGRES_PASSWORD:-vaultdeck}@postgres:5432/vaultdeck?sslmode=disable}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      LOG_FORMAT: ${LOG_FORMAT:-json}
+      LLM_PROVIDER: ${LLM_PROVIDER:-openai}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-https://api.openai.com/v1}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      GENERATION_WORKERS: ${GENERATION_WORKERS:-2}
+    ports:
+      - "${VAULTDECK_API_PORT:-8080}:8080"
+
+  web:
+    image: ghcr.io/giakiet05/vaultdeck-web:${TAG:-main}
+    restart: unless-stopped
+    environment:
+      API_URL: ${API_URL:-http://localhost:8080}
+      APP_VERSION: ${TAG:-main}
+    ports:
+      - "${VAULTDECK_WEB_PORT:-3000}:8080"
+    depends_on:
+      - server

@@ -13,8 +13,9 @@
 5. Configure the server environment locally. Never paste the client secret into chat:
 
    ```dotenv
-   OFS_PORT=8090
+   VAULTDECK_API_PORT=8090
    APP_URL=http://localhost:8090
+   WEB_ORIGIN=http://localhost:3000
    GOOGLE_CLIENT_ID=YOUR_CLIENT_ID
    GOOGLE_CLIENT_SECRET=YOUR_CLIENT_SECRET
    AUTH_ALLOWED_EMAILS=YOUR_GOOGLE_EMAIL
@@ -30,7 +31,7 @@
 7. Build and start the server:
 
    ```sh
-   docker compose up -d --build ofs
+   make up
    ```
 
    Use the same Compose profiles/database configuration as the existing deployment.
@@ -48,7 +49,7 @@ It is an account UUID, not the Google subject or email. Do not copy the CSRF tok
 Run the following locally, substituting that account UUID:
 
 ```sh
-docker compose run --rm --no-deps --entrypoint /ofs-admin ofs -claim-legacy-for=YOUR_ACCOUNT_UUID
+docker compose -f deploy/compose.yaml run --rm --no-deps --entrypoint /vaultdeck-admin server -claim-legacy-for=YOUR_ACCOUNT_UUID
 ```
 
 The command transfers decks and vaults from the reserved legacy owner in one

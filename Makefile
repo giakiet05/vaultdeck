@@ -1,9 +1,9 @@
 .PHONY: help test test-go test-web test-plugin build up up-db down logs web-lock plugin-lock plugin-install
 
-COMPOSE := docker compose
+COMPOSE := docker compose -f deploy/compose.yaml -f deploy/compose.override.yaml -f deploy/compose.dev.yaml
 
 help: ## List targets
-	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 test: test-go test-web test-plugin ## Run every test suite in Docker
 
@@ -14,34 +14,34 @@ test-go: ## Go vet + unit/integration tests against a throwaway Postgres
 test-web: ## Web typecheck + vitest
 	$(COMPOSE) --profile test run --rm web-test
 
-test-plugin: ## Obsidian plugin typecheck + vitest + production bundle (plugin/main.js)
+test-plugin: ## Obsidian plugin typecheck + vitest + production bundle (apps/plugin/main.js)
 	$(COMPOSE) --profile test run --rm plugin-test
 
-build: ## Build the server image (web UI embedded)
-	$(COMPOSE) build ofs
+build: ## Build the separate API server and Web UI images
+	$(COMPOSE) build server web
 
-up: ## Start ofs against DATABASE_URL from .env
-	$(COMPOSE) up -d --build ofs
+up: ## Start server + web against DATABASE_URL from deploy/.env
+	$(COMPOSE) up -d --build server web
 
-up-db: ## Start ofs with the bundled Postgres
+up-db: ## Start server + web with the bundled Postgres
 	COMPOSE_PROFILES=db $(COMPOSE) up -d --build
 
 down: ## Stop everything
 	$(COMPOSE) --profile db --profile test down
 
-logs: ## Follow ofs logs
-	$(COMPOSE) logs -f ofs
+logs: ## Follow server and web logs
+	$(COMPOSE) logs -f server web
 
-web-lock: ## Regenerate web/package-lock.json inside a Node container
-	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $$(pwd)/web:/src -w /src node:26-alpine \
+web-lock: ## Regenerate apps/web/package-lock.json inside a Node container
+	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $$(pwd)/apps/web:/src -w /src node:26-alpine \
 		npm install --package-lock-only --no-audit --no-fund
 
-plugin-lock: ## Regenerate plugin/package-lock.json inside a Node container
-	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $$(pwd)/plugin:/src -w /src node:26-alpine \
+plugin-lock: ## Regenerate apps/plugin/package-lock.json inside a Node container
+	docker run --rm -u $$(id -u):$$(id -g) -e HOME=/tmp -v $$(pwd)/apps/plugin:/src -w /src node:26-alpine \
 		npm install --package-lock-only --no-audit --no-fund
 
 plugin-install: test-plugin ## Build the plugin and copy it into a vault: make plugin-install VAULT=~/notes
 	@test -n "$(VAULT)" || (echo "usage: make plugin-install VAULT=/path/to/vault" && exit 1)
-	mkdir -p "$(VAULT)/.obsidian/plugins/ofs-sync"
-	cp plugin/manifest.json plugin/main.js "$(VAULT)/.obsidian/plugins/ofs-sync/"
-	@echo "Installed. In Obsidian: Settings -> Community plugins -> enable 'ofs Flashcards'."
+	mkdir -p "$(VAULT)/.obsidian/plugins/vaultdeck-sync"
+	cp apps/plugin/manifest.json apps/plugin/main.js "$(VAULT)/.obsidian/plugins/vaultdeck-sync/"
+	@echo "Installed. In Obsidian: Settings -> Community plugins -> enable 'VaultDeck'."

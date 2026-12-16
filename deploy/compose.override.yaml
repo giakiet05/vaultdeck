@@ -1,0 +1,19 @@
+# Build overlay for VaultDeck (contract: github.com/giakiet05/ci-templates).
+#
+# CI reads this file as `build-compose-file`, and local `make` targets layer it on top of
+# compose.yaml. Deploy targets (Coolify) read only compose.yaml so they pull CI-built images.
+
+x-ci:
+  # Obsidian plugin has no container image; lint and test it whenever apps/plugin changes.
+  checks: [apps/plugin]
+
+services:
+  server:
+    build:
+      context: ../apps/server
+      dockerfile: Dockerfile
+
+  web:
+    build:
+      context: ../apps/web
+      dockerfile: Dockerfile

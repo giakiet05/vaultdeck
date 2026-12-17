@@ -9,7 +9,7 @@ COPY . .
 RUN npm run build
 
 # 2. Serve the SPA with Nginx and runtime API_URL injection.
-FROM nginx:1.27-alpine
+FROM nginx:stable-alpine
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/dist /usr/share/nginx/html
 COPY docker-entrypoint.sh /docker-entrypoint.sh
